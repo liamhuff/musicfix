@@ -1,0 +1,15 @@
+# Build artifacts
+.build/
+dist/
+.swiftpm/
+
+# macOS / editor junk
+.DS_Store
+*.xcodeproj
+.vscode/
+
+# Local tooling & downloads (not part of the project)
+.claude/
+swiftly.pkg
+*.pkg
+old-musicfix-*.bak
