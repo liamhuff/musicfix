@@ -54,22 +54,6 @@ final class AlbumNormalizerTests: XCTestCase {
         XCTAssertEqual(n.canonicalAlbum("  Spaced   Out  "), "spaced out")
     }
 
-    func testCanonicalSortAlbumIsArticleInsensitive() {
-        let base = n.canonicalSortAlbum("Suburbs")
-        XCTAssertEqual(n.canonicalSortAlbum("The Suburbs"), base)
-        XCTAssertEqual(n.canonicalSortAlbum("Suburbs, The"), base)
-        XCTAssertEqual(n.canonicalSortAlbum("A Hard Day's Night"), n.canonicalSortAlbum("Hard Day's Night"))
-        XCTAssertEqual(n.canonicalSortAlbum("Hard Day's Night, A"), n.canonicalSortAlbum("Hard Day's Night"))
-    }
-
-    func testCanonicalSortAlbumStripsEditions() {
-        XCTAssertEqual(n.canonicalSortAlbum("Rec (Deluxe Edition)"), n.canonicalSortAlbum("Rec"))
-    }
-
-    func testCanonicalSortKeepsGenuinelyDifferentTitles() {
-        XCTAssertNotEqual(n.canonicalSortAlbum("Suburbs"), n.canonicalSortAlbum("Funeral"))
-    }
-
     func testNestedAndMultipleSuffixes() {
         let base = n.canonicalAlbum("Greatest Hits")
         XCTAssertEqual(n.canonicalAlbum("Greatest Hits (Remastered) (Deluxe Edition)"), base)

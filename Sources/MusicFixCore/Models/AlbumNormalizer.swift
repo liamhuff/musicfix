@@ -75,34 +75,6 @@ public struct AlbumNormalizer: Sendable {
         normalizeWhitespaceAndCase(raw)
     }
 
-    /// Canonical key for a **Sort Album** value: like `canonicalAlbum` but also
-    /// article-insensitive, so the leading/trailing-article sort conventions
-    /// ("The Suburbs" / "Suburbs" / "Suburbs, The") all collapse together. Used to
-    /// tell a *real* sort divergence from a cosmetic one.
-    public func canonicalSortAlbum(_ raw: String) -> String {
-        canonicalAlbum(strippingArticles(raw))
-    }
-
-    /// Canonical key for a **Sort Artist** value (article-insensitive).
-    public func canonicalSortArtist(_ raw: String) -> String {
-        canonicalArtist(strippingArticles(raw))
-    }
-
-    /// Drops a leading "The/A/An " or a trailing ", The/A/An" (the two sort-field
-    /// article conventions) before further canonicalization.
-    private func strippingArticles(_ raw: String) -> String {
-        var s = raw.trimmingCharacters(in: .whitespaces)
-        for article in ["the", "a", "an"] where s.lowercased().hasSuffix(", \(article)") {
-            s = String(s.dropLast(article.count + 2)).trimmingCharacters(in: .whitespaces)
-            break
-        }
-        for article in ["the ", "a ", "an "] where s.lowercased().hasPrefix(article) {
-            s = String(s.dropFirst(article.count))
-            break
-        }
-        return s
-    }
-
     /// Convenience: the normalized grouping key for a track.
     public func canonicalKey(for track: Track) -> AlbumKey {
         AlbumKey(
