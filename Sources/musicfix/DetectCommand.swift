@@ -2,28 +2,28 @@ import Foundation
 import MusicFixCore
 
 /// `musicfix detect|scan [--save NAME]`
-/// Scan the library for compilation splits — albums whose tracks
-/// disagree on the compilation flag — print them, and optionally persist a
-/// reviewable checkpoint.
+/// Scan the library for split albums — tracks that disagree on the compilation
+/// flag, or that Music files under different album IDs despite identical tags —
+/// print them, and optionally persist a reviewable checkpoint.
 func runDetect(_ argv: [String]) {
     let args = ArgScanner(argv)
     let saveName = args.value("--save")
 
-    let detector = CompilationDetector()
+    let registry = DetectorRegistry.standard()
     let library = AppleScriptLibrary()
     let tracks: [Track]
-    do { tracks = try library.fetchTracks() }
+    do { tracks = MusicAlbumIDs.annotate(try library.fetchTracks()) }
     catch { fail("error reading library: \(error)") }
 
-    print("Scanned \(tracks.count) tracks for compilation splits.\n")
-    let groups = detector.detect(in: tracks)
+    print("Scanned \(tracks.count) tracks for split albums.\n")
+    let groups = registry.detectAll(in: tracks)
 
     if groups.isEmpty {
-        print("No compilation splits detected. 🎉")
-        print("(Albums split only by title/sort/catalog aren't detectable from metadata —")
+        print("No split albums detected. 🎉")
+        print("(Albums split by differing titles aren't detected —")
         print(" regroup those manually with: musicfix merge --album \"…\")")
     } else {
-        print("Found \(groups.count) compilation split(s):\n")
+        print("Found \(groups.count) split album(s):\n")
         for (idx, g) in groups.enumerated() {
             let streamed = g.isStreamed ? "  [streamed]" : ""
             print("\(idx + 1). \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\"  (confidence \(String(format: "%.2f", g.confidence)), \(g.totalTrackCount) tracks)\(streamed)")
@@ -33,11 +33,14 @@ func runDetect(_ argv: [String]) {
             if let comp = g.suggestedCompilation {
                 print("       → will set compilation = \(comp) on all \(g.totalTrackCount) tracks")
             }
+            if let refile = g.refileTrackIDs, !refile.isEmpty {
+                print("       → will re-file \(refile.count) split-off track(s) into the main album")
+            }
         }
     }
 
     if let name = saveName {
-        let scan = Scan(name: name, detectorID: detector.id, detected: groups)
+        let scan = Scan(name: name, detectorID: DetectorRegistry.allID, detected: groups)
         do {
             let url = try CheckpointStore().save(scan)
             print("\nSaved checkpoint \"\(name)\" → \(url.path)")

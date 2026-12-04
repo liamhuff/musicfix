@@ -40,9 +40,11 @@ public struct ScanGroup: Codable, Sendable, Identifiable {
         set { compilationOverride = newValue }
     }
 
-    /// Build the executable plan reflecting the user's compilation choice.
+    /// Build the executable plan reflecting the user's compilation choice. Only an
+    /// explicit override replaces the suggestion, so a re-file-only group never
+    /// picks up the `true` default above.
     public func mergePlan() -> MergePlan {
-        group.mergePlan(compilation: effectiveCompilation)
+        group.mergePlan(compilation: compilationOverride)
     }
 }
 

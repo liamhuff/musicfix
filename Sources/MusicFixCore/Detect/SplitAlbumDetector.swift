@@ -25,10 +25,19 @@ public struct DetectorRegistry {
         self.order = detectors.map(\.id)
     }
 
-    /// The built-in detectors. MusicFix merges by unifying the compilation flag,
-    /// so the sole detector finds albums whose tracks disagree on it.
+    /// Pseudo-detector id meaning "run every detector" (the default scan).
+    public static let allID = "all"
+
+    /// The built-in detectors: tracks that disagree on the compilation flag, and
+    /// tracks with identical tags that Music still files under different albums.
     public static func standard() -> DetectorRegistry {
-        DetectorRegistry([CompilationDetector()])
+        DetectorRegistry([CompilationDetector(), AlbumIDDetector()])
+    }
+
+    /// Run every detector and concatenate their findings. The detectors partition
+    /// albums between them (see `AlbumIDDetector`), so no album is reported twice.
+    public func detectAll(in tracks: [Track]) -> [SplitAlbumGroup] {
+        all.flatMap { $0.detect(in: tracks) }
     }
 
     public func detector(id: String) -> SplitAlbumDetector? {

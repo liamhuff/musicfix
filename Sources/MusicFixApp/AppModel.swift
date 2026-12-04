@@ -7,7 +7,7 @@ import MusicFixCore
 /// `Scan`, `MergePlan`) cross back.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var detectorID: String = "compilation"
+    @Published var detectorID: String = DetectorRegistry.allID
     @Published var scan: Scan?
     @Published var savedScans: [Scan] = []
     @Published var status: String = "Ready."
@@ -32,7 +32,7 @@ final class AppModel: ObservableObject {
         Task {
             do {
                 let (count, groups) = try await Self.performScan(detectorID: detectorID)
-                let name = "\(self.registry.detector(id: detectorID)?.displayName ?? detectorID) — \(Self.timestamp())"
+                let name = "\(self.registry.detector(id: detectorID)?.displayName ?? "Scan") — \(Self.timestamp())"
                 self.groupFailures = [:]
                 self.scan = Scan(name: name, detectorID: detectorID, detected: groups)
                 self.status = "Scanned \(count) tracks · found \(groups.count) split album(s)."
@@ -140,9 +140,10 @@ final class AppModel: ObservableObject {
 
     nonisolated static func performScan(detectorID: String) async throws -> (Int, [SplitAlbumGroup]) {
         let library = AppleScriptLibrary()
-        let detector = DetectorRegistry.standard().detector(id: detectorID) ?? CompilationDetector()
-        let tracks = try library.fetchTracks()
-        return (tracks.count, detector.detect(in: tracks))
+        let registry = DetectorRegistry.standard()
+        let tracks = MusicAlbumIDs.annotate(try library.fetchTracks())
+        let groups = registry.detector(id: detectorID)?.detect(in: tracks) ?? registry.detectAll(in: tracks)
+        return (tracks.count, groups)
     }
 
     nonisolated static func performApply(items: [(UUID, MergePlan)]) async -> [(UUID, AlbumMerger.Result)] {

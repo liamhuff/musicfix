@@ -14,14 +14,19 @@ regroup tracks, so they were removed.)
   compilation flag (a genuinely detectable signal), grouped by normalized title
   with a year/album-artist coherence guard to avoid merging unrelated same-titled
   albums.
-- **Manual regroup** — for a catalog split where every track already reads the same
-  flag (undetectable from metadata), `musicfix merge --album …` forces the flag.
+- **Album-ID splits** — `AlbumIDDetector` reads Music's internal album ID via the
+  `iTunesLibrary` framework (AppleScript can't see it) and finds identically-tagged
+  tracks filed under more than one album. The fix re-files the strays: rename the
+  album, then restore it, so Music recomputes the album. Verified on streamed
+  tracks; tags end up unchanged, so there's nothing to undo.
+- **Manual regroup** — for a split neither detector catches,
+  `musicfix merge --album …` forces the flag.
 - **Fast reads** — the whole library is read via a columnar AppleScript dump
   (~4s for ~18k tracks).
 - **Merging** — reviewable `MergePlan`s applied in a single batched write via
   reliable indexed access (`track i of library playlist 1`); each track's edit is
   isolated, so one un-editable track can't sink the batch.
-- **Reversible** — every merge captures the prior flag and stores a `MergeUndo`
+- **Reversible** — every compilation merge captures the prior flag and stores a `MergeUndo`
   receipt; `musicfix undo` (and the GUI Undo button) restore exactly. Undo is
   itself undoable.
 - **Per-album choice** — unify to the detector's majority value, or override

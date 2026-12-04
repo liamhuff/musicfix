@@ -4,24 +4,25 @@ import Foundation
 // file in this target. All real logic is in MusicFixCore.
 
 let usage = """
-musicfix — merge split albums in Apple Music by unifying the compilation flag
+musicfix — merge split albums in Apple Music
 
 Apple Music splits an album into multiple tiles when its tracks disagree on the
-hidden "compilation" flag (and it groups compilations by album title). MusicFix
-finds those and unifies the flag — the one metadata lever that actually regroups
-the tiles. Every change is reversible.
+hidden "compilation" flag, or when it files streamed tracks under a different
+album than their tags say. MusicFix finds both: it unifies the flag, and re-files
+stray tracks (renaming their album, then restoring it, so Music regroups them).
+Compilation changes are reversible.
 
 USAGE:
   musicfix <command> [options]
 
 COMMANDS:
-  detect, scan   Scan for compilation splits (tracks that disagree on the flag).
+  detect, scan   Scan for split albums (compilation flag or album-ID splits).
                    [--save NAME]
   merge          Regroup an album by setting its compilation flag.
                    --album "X" [--artist "Y"]
                    [--compilation true|false] [--dry-run]
                    (defaults to compilation=true — the regroup)
-  fix            Scan + fix every detected compilation split in one batched write.
+  fix            Scan + fix every detected split album in one batched write.
                    [--apply]   (dry-run unless --apply)
                    Saves a checkpoint on apply so the batch can be reverted.
   undo           Revert a previously-applied fix/scan. [--list] [NAME|ID]

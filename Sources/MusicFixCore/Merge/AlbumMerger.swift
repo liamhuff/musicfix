@@ -63,6 +63,7 @@ public struct AlbumMerger {
             var willWrite: [String] = []          // ids whose prior state was read
             var missing: [String] = []            // ids not in the library
             var undos: [TrackUndo] = []
+            var refile: [String] = []             // ids to re-file (no undo needed)
         }
 
         var updates: [(persistentID: String, changes: TrackChanges)] = []
@@ -77,6 +78,9 @@ public struct AlbumMerger {
                 pending.willWrite.append(id)
                 pending.undos.append(TrackUndo(persistentID: id, inverse: changes.inverse(restoring: prior)))
             }
+            for id in plan.refileTrackIDs ?? [] {
+                if snapshot[id] == nil { pending.missing.append(id) } else { pending.refile.append(id) }
+            }
             pendings.append(pending)
         }
 
@@ -86,10 +90,12 @@ public struct AlbumMerger {
         catch {
             return pendings.map { p in
                 var r = Result(undo: MergeUndo(label: p.label, trackUndos: []))
-                r.failures = (p.willWrite + p.missing).map { Failure(persistentID: $0, message: "\(error)") }
+                r.failures = (p.willWrite + p.refile + p.missing).map { Failure(persistentID: $0, message: "\(error)") }
                 return r
             }
         }
+
+        let refiled = refile(pendings.flatMap(\.refile), snapshot: snapshot)
 
         return pendings.map { pending in
             var result = Result(undo: MergeUndo(label: pending.label,
@@ -98,12 +104,56 @@ public struct AlbumMerger {
                 if write.updated.contains(id) { result.updatedTrackIDs.append(id) }
                 else { result.failures.append(Failure(persistentID: id, message: write.failures[id] ?? "update did not apply")) }
             }
+            for id in pending.refile {
+                if refiled.updated.contains(id) {
+                    if !result.updatedTrackIDs.contains(id) { result.updatedTrackIDs.append(id) }
+                } else {
+                    result.failures.append(Failure(persistentID: id, message: refiled.failures[id] ?? "update did not apply"))
+                }
+            }
             for id in pending.missing {
                 result.failures.append(Failure(persistentID: id, message: "track not found"))
             }
             return result
         }
     }
+
+    // MARK: - Re-file
+
+    /// Re-file tracks into the album their tags already name: rename the album,
+    /// then restore it, as two separate writes so Music sees a real change and
+    /// recomputes the album the track belongs to. The net edit is nothing, so
+    /// there is no undo receipt. A track whose restore fails is reported with the
+    /// temporary title it was left under.
+    private func refile(_ requested: [String], snapshot: [String: Track]) -> BatchWriteResult {
+        var result = BatchWriteResult()
+        var seen = Set<String>()
+        let ids = requested.filter { seen.insert($0).inserted }
+        guard !ids.isEmpty else { return result }
+
+        let renamed: BatchWriteResult
+        do { renamed = try library.updateTracks(ids.map { ($0, TrackChanges(album: Self.refileAlbum(snapshot[$0]!.album))) }) }
+        catch {
+            for id in ids { result.failures[id] = "\(error)" }
+            return result
+        }
+        result.failures = renamed.failures
+
+        let restore = ids.filter(renamed.updated.contains)
+        let restored: BatchWriteResult
+        do { restored = try library.updateTracks(restore.map { ($0, TrackChanges(album: snapshot[$0]!.album)) }) }
+        catch { restored = BatchWriteResult(failures: Dictionary(uniqueKeysWithValues: restore.map { ($0, "\(error)") })) }
+
+        result.updated = restored.updated
+        for id in restore where !restored.updated.contains(id) {
+            let reason = restored.failures[id] ?? "update did not apply"
+            result.failures[id] = "album left as “\(Self.refileAlbum(snapshot[id]!.album))”; rename it back by hand (\(reason))"
+        }
+        return result
+    }
+
+    /// The temporary album title used while re-filing.
+    static func refileAlbum(_ album: String) -> String { album + " [musicfix]" }
 
     // MARK: - Undo
 

@@ -46,6 +46,9 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
     public let clusters: [AlbumCluster]
     /// 0...1; higher means the detector is more sure these belong together.
     public let confidence: Double
+    /// Stray tracks to re-file so Music recomputes their album (album-ID splits).
+    /// `nil` when the merge is purely a compilation-flag change.
+    public let refileTrackIDs: [String]?
 
     public init(
         id: UUID = UUID(),
@@ -54,7 +57,8 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
         suggestedAlbumArtist: String,
         suggestedCompilation: Bool? = nil,
         clusters: [AlbumCluster],
-        confidence: Double
+        confidence: Double,
+        refileTrackIDs: [String]? = nil
     ) {
         self.id = id
         self.detectorID = detectorID
@@ -63,6 +67,7 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
         self.suggestedCompilation = suggestedCompilation
         self.clusters = clusters
         self.confidence = confidence
+        self.refileTrackIDs = refileTrackIDs
     }
 
     /// Tracks across all fragments that are Apple Music streams.
@@ -90,7 +95,8 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
         MergePlan(
             label: suggestedAlbum,
             targetCompilation: compilation ?? suggestedCompilation,
-            trackIDs: allTrackIDs
+            trackIDs: allTrackIDs,
+            refileTrackIDs: refileTrackIDs
         )
     }
 }

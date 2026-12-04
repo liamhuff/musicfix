@@ -2,8 +2,8 @@ import Foundation
 import MusicFixCore
 
 /// `musicfix fix [--apply]`
-/// Scan the library for compilation splits, then fix every one in a single
-/// batched write. Safe by default: it only previews (dry-run) unless `--apply` is
+/// Scan the library for split albums, then fix every one in a single batched
+/// write. Safe by default: it only previews (dry-run) unless `--apply` is
 /// given, and on apply it saves a checkpoint with undo receipts so the whole batch
 /// can be reverted with `musicfix undo`.
 ///
@@ -12,23 +12,22 @@ func runFix(_ argv: [String]) {
     let args = ArgScanner(argv)
     let apply = args.flag("--apply")
 
-    let detector = CompilationDetector()
     let library = AppleScriptLibrary()
     let tracks: [Track]
-    do { tracks = try library.fetchTracks() }
+    do { tracks = MusicAlbumIDs.annotate(try library.fetchTracks()) }
     catch { fail("error reading library: \(error)") }
 
-    var scan = Scan(name: "fix-\(Self_timestamp())", detectorID: detector.id,
-                    detected: detector.detect(in: tracks))
+    var scan = Scan(name: "fix-\(Self_timestamp())", detectorID: DetectorRegistry.allID,
+                    detected: DetectorRegistry.standard().detectAll(in: tracks))
     for i in scan.groups.indices { scan.groups[i].decision = .approved }
 
     let targets = Array(scan.groups.indices)
     guard !targets.isEmpty else {
-        print("No compilation splits to fix. 🎉")
+        print("No split albums to fix. 🎉")
         return
     }
 
-    print("Found \(targets.count) compilation split(s) to fix:\n")
+    print("Found \(targets.count) split album(s) to fix:\n")
     for gi in targets {
         let g = scan.groups[gi].group
         let streamed = g.isStreamed ? "  [streamed]" : ""
@@ -119,10 +118,14 @@ func runUndo(_ argv: [String]) {
 // MARK: - Helpers
 
 private func planSummary(_ plan: MergePlan) -> String {
+    var parts: [String] = []
     if let c = plan.targetCompilation {
-        return "set compilation → \(c) on \(plan.trackIDs.count) tracks"
+        parts.append("set compilation → \(c) on \(plan.trackIDs.count) tracks")
     }
-    return "no change"
+    if let refile = plan.refileTrackIDs, !refile.isEmpty {
+        parts.append("re-file \(refile.count) split-off track(s) into the main album")
+    }
+    return parts.isEmpty ? "no change" : parts.joined(separator: "; ")
 }
 
 private func Self_timestamp() -> String {

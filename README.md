@@ -1,18 +1,23 @@
 # MusicFix
 
-Merges split albums in Apple Music by unifying the hidden **compilation** flag.
+Merges split albums in Apple Music. It finds two kinds of split:
 
-When an album's tracks disagree on the "compilation" flag, Music fragments it into
-separate tiles (flagged tracks file under *Compilations* by album title; un-flagged
-ones scatter to their own artist). Setting the flag consistently is the one
-metadata lever that actually regroups those tiles — so that's what MusicFix does,
-with a human reviewing every change and full undo.
+- **Compilation-flag splits.** When an album's tracks disagree on the hidden
+  "compilation" flag, Music fragments it into separate tiles (flagged tracks file
+  under *Compilations* by album title; un-flagged ones scatter to their own
+  artist). MusicFix unifies the flag, with full undo.
+- **Album-ID splits.** A streamed track can carry exactly the same tags as the rest
+  of its album yet sit in its own tile, because Apple Music linked it to another
+  release (a single, another edition). AppleScript can't see this, so MusicFix
+  reads Music's internal album ID through the `iTunesLibrary` framework. To fix
+  it, MusicFix *re-files* the stray tracks: it renames their album and then
+  restores it, which makes Music recompute the album. Tags end up unchanged.
 
-> **Why only the compilation flag?** Rewriting album titles, album artists, or the
-> hidden Sort fields does **not** reliably regroup tracks in Apple Music —
-> especially streamed tracks, which group by their catalog album regardless of your
-> edits. The compilation flag is the lever that works, so MusicFix does that one
-> thing well rather than pretending the others help.
+A human reviews every change before it's written.
+
+> **Why not just edit titles or Sort fields?** Rewriting album titles, album
+> artists, or the hidden Sort fields to new values does **not** reliably regroup
+> tracks in Apple Music. The two levers above are the ones that do.
 
 **Requirements:** macOS 13+, Swift 5.9+ (recent Swift 6.x recommended), and
 Music.app. The first run triggers macOS's **Automation** permission prompt (Apple
@@ -63,11 +68,12 @@ musicfix fix --apply           # apply them all (reversible via `musicfix undo`)
 musicfix app                   # or do it all in the GUI
 ```
 
-### Two ways an album gets merged
+### Ways an album gets merged
 
 1. **Detected** — `detect` / `fix` find albums whose tracks *disagree* on the
-   compilation flag (a genuinely detectable signal) and unify it to the album's
-   **majority** value.
+   compilation flag and unify it to the album's **majority** value, and albums
+   whose identically-tagged tracks sit under more than one Music album ID and
+   re-file the strays into the largest fragment.
 2. **Manual** — for a catalog split where every track already reads the same flag
    (so nothing looks inconsistent, yet Music still shows two tiles), name the album
    yourself and force the regroup:

@@ -33,6 +33,12 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
     /// the Apple Music *catalog* album, so editing tags can't regroup them.
     public var cloudStatus: String
 
+    /// Music.app's internal album identity (the album tile this track sits in),
+    /// read from the iTunesLibrary framework — AppleScript can't see it. Streamed
+    /// tracks with identical tags can still carry different album IDs, which is
+    /// what splits them across tiles. `nil` when unavailable.
+    public var albumID: String?
+
     public init(
         persistentID: String,
         name: String = "",
@@ -51,7 +57,8 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
         sortAlbum: String = "",
         sortAlbumArtist: String = "",
         sortComposer: String = "",
-        cloudStatus: String = ""
+        cloudStatus: String = "",
+        albumID: String? = nil
     ) {
         self.persistentID = persistentID
         self.name = name
@@ -71,6 +78,7 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
         self.sortAlbumArtist = sortAlbumArtist
         self.sortComposer = sortComposer
         self.cloudStatus = cloudStatus
+        self.albumID = albumID
     }
 
     /// True for Apple Music streamed tracks, which Music groups by catalog album —

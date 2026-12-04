@@ -165,7 +165,13 @@ private struct GroupRow: View {
                     }
                 }
 
-                if !g.wrappedValue.isApplied {
+                if !g.wrappedValue.isApplied, let refile = g.wrappedValue.group.refileTrackIDs, !refile.isEmpty {
+                    Text("Re-file \(refile.count) split-off track\(refile.count == 1 ? "" : "s") into the main album")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help("Renames the album on those tracks, then restores it, so Music regroups them. Tags end up unchanged.")
+                }
+
+                if !g.wrappedValue.isApplied, g.wrappedValue.group.suggestedCompilation != nil {
                     HStack(spacing: 8) {
                         Text("Set compilation:").font(.caption).foregroundStyle(.secondary)
                         Picker("", selection: g.effectiveCompilation) {
