@@ -165,13 +165,16 @@ private struct GroupRow: View {
                     }
                 }
 
-                if !g.wrappedValue.isApplied, let refile = g.wrappedValue.group.refileTrackIDs, !refile.isEmpty {
-                    Text("Re-file \(refile.count) split-off track\(refile.count == 1 ? "" : "s") into the main album")
+                if !g.wrappedValue.isApplied, g.wrappedValue.group.refileTrackIDs?.isEmpty == false {
+                    Text(g.wrappedValue.group.fixSummary.prefix(1).uppercased() + g.wrappedValue.group.fixSummary.dropFirst())
                         .font(.caption).foregroundStyle(.secondary)
-                        .help("Renames the album on those tracks, then restores it, so Music regroups them. Tags end up unchanged.")
+                        .help(g.wrappedValue.group.retag?.isEmpty == false
+                              ? "Retags the moved tracks to this album, sets compilation on every track so Music merges them across releases, re-files them, and copies this album's cover onto the moved tracks. The cover can't be undone."
+                              : "Renames the album on those tracks, then restores it, so Music regroups them. Tags end up unchanged.")
                 }
 
-                if !g.wrappedValue.isApplied, g.wrappedValue.group.suggestedCompilation != nil {
+                if !g.wrappedValue.isApplied, g.wrappedValue.group.suggestedCompilation != nil,
+                   g.wrappedValue.group.retag?.isEmpty != false {
                     HStack(spacing: 8) {
                         Text("Set compilation:").font(.caption).foregroundStyle(.secondary)
                         Picker("", selection: g.effectiveCompilation) {

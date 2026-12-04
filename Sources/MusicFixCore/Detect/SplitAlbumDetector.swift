@@ -28,16 +28,23 @@ public struct DetectorRegistry {
     /// Pseudo-detector id meaning "run every detector" (the default scan).
     public static let allID = "all"
 
-    /// The built-in detectors: tracks that disagree on the compilation flag, and
-    /// tracks with identical tags that Music still files under different albums.
+    /// The built-in detectors: tracks that disagree on the compilation flag,
+    /// tracks with identical tags that Music still files under different albums,
+    /// and tracks Apple Music linked to a different release than their album.
     public static func standard() -> DetectorRegistry {
-        DetectorRegistry([CompilationDetector(), AlbumIDDetector()])
+        DetectorRegistry([CompilationDetector(), AlbumIDDetector(), RelinkedTrackDetector()])
     }
 
-    /// Run every detector and concatenate their findings. The detectors partition
-    /// albums between them (see `AlbumIDDetector`), so no album is reported twice.
+    /// Run every detector, in order, and concatenate their findings. A group that
+    /// shares a track with an earlier one is dropped, so no track is planned twice.
     public func detectAll(in tracks: [Track]) -> [SplitAlbumGroup] {
-        all.flatMap { $0.detect(in: tracks) }
+        var claimed = Set<String>()
+        return all.flatMap { $0.detect(in: tracks) }.filter { group in
+            let ids = group.allTrackIDs
+            guard claimed.isDisjoint(with: ids) else { return false }
+            claimed.formUnion(ids)
+            return true
+        }
     }
 
     public func detector(id: String) -> SplitAlbumDetector? {

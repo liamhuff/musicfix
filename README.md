@@ -1,6 +1,6 @@
 # MusicFix
 
-Merges split albums in Apple Music. It finds two kinds of split:
+Merges split albums in Apple Music. It finds three kinds of split:
 
 - **Compilation-flag splits.** When an album's tracks disagree on the hidden
   "compilation" flag, Music fragments it into separate tiles (flagged tracks file
@@ -12,6 +12,14 @@ Merges split albums in Apple Music. It finds two kinds of split:
   reads Music's internal album ID through the `iTunesLibrary` framework. To fix
   it, MusicFix *re-files* the stray tracks: it renames their album and then
   restores it, which makes Music recompute the album. Tags end up unchanged.
+- **Tracks filed under another release.** Apple Music sometimes links one track
+  of an album to a different release — a best-of, a single, an EP, a box set,
+  another edition — and the track takes on that release's title, numbering and
+  cover. MusicFix spots these because they were added in the same second as the
+  rest of the album. It retags them to the album, sets compilation on every track
+  (which lets Music merge tracks from different releases), re-files them all,
+  and copies the album's cover onto them. Low-confidence guesses (single, EP,
+  best-of) are only applied after review in the GUI.
 
 A human reviews every change before it's written.
 
@@ -73,7 +81,9 @@ musicfix app                   # or do it all in the GUI
 1. **Detected** — `detect` / `fix` find albums whose tracks *disagree* on the
    compilation flag and unify it to the album's **majority** value, and albums
    whose identically-tagged tracks sit under more than one Music album ID and
-   re-file the strays into the largest fragment.
+   re-file the strays into the largest fragment, and tracks added with an album
+   but filed under another release, and move them back into it. `fix --apply`
+   only applies confident detections; the rest wait for review in the GUI.
 2. **Manual** — for a catalog split where every track already reads the same flag
    (so nothing looks inconsistent, yet Music still shows two tiles), name the album
    yourself and force the regroup:

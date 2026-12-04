@@ -3,7 +3,7 @@ import Foundation
 /// Catches albums whose tracks agree on every tag yet sit under different Music
 /// album IDs — typically a streamed track Apple Music linked to another release
 /// (a single, another edition). Tags can't explain the split, so only the album ID
-/// (`Track.albumID`, from `MusicAlbumIDs`) reveals it.
+/// (`Track.albumID`, from `MusicLibraryExtras`) reveals it.
 ///
 /// Tracks are grouped by exact album title and album artist (case-insensitive) —
 /// not the edition-stripping canonical title, since "X" and "X (Deluxe)" are

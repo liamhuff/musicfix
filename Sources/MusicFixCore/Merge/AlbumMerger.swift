@@ -64,6 +64,8 @@ public struct AlbumMerger {
             var missing: [String] = []            // ids not in the library
             var undos: [TrackUndo] = []
             var refile: [String] = []             // ids to re-file (no undo needed)
+            var refileAlbums: [String: String] = [:]  // album each re-filed track ends on
+            var artwork: (source: String, targets: [String])?
         }
 
         var updates: [(persistentID: String, changes: TrackChanges)] = []
@@ -79,7 +81,12 @@ public struct AlbumMerger {
                 pending.undos.append(TrackUndo(persistentID: id, inverse: changes.inverse(restoring: prior)))
             }
             for id in plan.refileTrackIDs ?? [] {
-                if snapshot[id] == nil { pending.missing.append(id) } else { pending.refile.append(id) }
+                guard let prior = snapshot[id] else { pending.missing.append(id); continue }
+                pending.refile.append(id)
+                pending.refileAlbums[id] = plan.changes(for: id).album ?? prior.album
+            }
+            if let source = plan.artworkSourceID, let retag = plan.retag {
+                pending.artwork = (source, plan.trackIDs.filter { retag[$0] != nil })
             }
             pendings.append(pending)
         }
@@ -95,7 +102,26 @@ public struct AlbumMerger {
             }
         }
 
-        let refiled = refile(pendings.flatMap(\.refile), snapshot: snapshot)
+        let refileAlbums = pendings.reduce(into: [String: String]()) { $0.merge($1.refileAlbums) { a, _ in a } }
+        // Skip tracks whose main write failed: re-filing them would sneak a retag
+        // album in through the rename.
+        let writeFailed = Set(pendings.flatMap(\.willWrite)).subtracting(write.updated)
+        let refiled = refile(pendings.flatMap(\.refile).filter { !writeFailed.contains($0) }, albums: refileAlbums)
+
+        // Covers last: only onto tracks whose retag actually landed.
+        var covered = BatchWriteResult()
+        for pending in pendings {
+            guard let artwork = pending.artwork else { continue }
+            let targets = artwork.targets.filter(write.updated.contains)
+            guard !targets.isEmpty else { continue }
+            do {
+                let r = try library.copyArtwork(from: artwork.source, to: targets)
+                covered.updated.formUnion(r.updated)
+                covered.failures.merge(r.failures) { a, _ in a }
+            } catch {
+                for id in targets { covered.failures[id] = "\(error)" }
+            }
+        }
 
         return pendings.map { pending in
             var result = Result(undo: MergeUndo(label: pending.label,
@@ -104,11 +130,16 @@ public struct AlbumMerger {
                 if write.updated.contains(id) { result.updatedTrackIDs.append(id) }
                 else { result.failures.append(Failure(persistentID: id, message: write.failures[id] ?? "update did not apply")) }
             }
-            for id in pending.refile {
+            for id in pending.refile where !writeFailed.contains(id) {
                 if refiled.updated.contains(id) {
                     if !result.updatedTrackIDs.contains(id) { result.updatedTrackIDs.append(id) }
                 } else {
                     result.failures.append(Failure(persistentID: id, message: refiled.failures[id] ?? "update did not apply"))
+                }
+            }
+            for id in pending.artwork?.targets ?? [] {
+                if let reason = covered.failures[id] {
+                    result.failures.append(Failure(persistentID: id, message: "cover not copied: \(reason)"))
                 }
             }
             for id in pending.missing {
@@ -120,19 +151,19 @@ public struct AlbumMerger {
 
     // MARK: - Re-file
 
-    /// Re-file tracks into the album their tags already name: rename the album,
-    /// then restore it, as two separate writes so Music sees a real change and
-    /// recomputes the album the track belongs to. The net edit is nothing, so
-    /// there is no undo receipt. A track whose restore fails is reported with the
-    /// temporary title it was left under.
-    private func refile(_ requested: [String], snapshot: [String: Track]) -> BatchWriteResult {
+    /// Re-file tracks into the album their tags name (`albums`, after any retag):
+    /// rename the album, then restore it, as two separate writes so Music sees a
+    /// real change and recomputes the album the track belongs to. The net edit is
+    /// nothing, so there is no undo receipt. A track whose restore fails is
+    /// reported with the temporary title it was left under.
+    private func refile(_ requested: [String], albums: [String: String]) -> BatchWriteResult {
         var result = BatchWriteResult()
         var seen = Set<String>()
         let ids = requested.filter { seen.insert($0).inserted }
         guard !ids.isEmpty else { return result }
 
         let renamed: BatchWriteResult
-        do { renamed = try library.updateTracks(ids.map { ($0, TrackChanges(album: Self.refileAlbum(snapshot[$0]!.album))) }) }
+        do { renamed = try library.updateTracks(ids.map { ($0, TrackChanges(album: Self.refileAlbum(albums[$0]!))) }) }
         catch {
             for id in ids { result.failures[id] = "\(error)" }
             return result
@@ -141,13 +172,13 @@ public struct AlbumMerger {
 
         let restore = ids.filter(renamed.updated.contains)
         let restored: BatchWriteResult
-        do { restored = try library.updateTracks(restore.map { ($0, TrackChanges(album: snapshot[$0]!.album)) }) }
+        do { restored = try library.updateTracks(restore.map { ($0, TrackChanges(album: albums[$0]!)) }) }
         catch { restored = BatchWriteResult(failures: Dictionary(uniqueKeysWithValues: restore.map { ($0, "\(error)") })) }
 
         result.updated = restored.updated
         for id in restore where !restored.updated.contains(id) {
             let reason = restored.failures[id] ?? "update did not apply"
-            result.failures[id] = "album left as “\(Self.refileAlbum(snapshot[id]!.album))”; rename it back by hand (\(reason))"
+            result.failures[id] = "album left as “\(Self.refileAlbum(albums[id]!))”; rename it back by hand (\(reason))"
         }
         return result
     }

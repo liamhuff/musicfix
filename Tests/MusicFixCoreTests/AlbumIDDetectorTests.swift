@@ -53,7 +53,7 @@ final class AlbumIDDetectorTests: XCTestCase {
     }
 
     func testHexPadsToSixteenDigits() {
-        XCTAssertEqual(MusicAlbumIDs.hex(NSNumber(value: UInt64(0x17408DFA4296A9B))), "017408DFA4296A9B")
+        XCTAssertEqual(MusicLibraryExtras.hex(NSNumber(value: UInt64(0x17408DFA4296A9B))), "017408DFA4296A9B")
     }
 
     // MARK: - Re-file

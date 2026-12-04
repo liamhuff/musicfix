@@ -8,22 +8,33 @@ import MusicFixCore
 /// can be reverted with `musicfix undo`.
 ///
 ///   --apply   Actually write the changes (otherwise: preview only).
+///
+/// Only confident detections are fixed; lower-confidence ones (a track guessed to
+/// belong to an album it was added with) are listed for review in the GUI.
 func runFix(_ argv: [String]) {
     let args = ArgScanner(argv)
     let apply = args.flag("--apply")
 
     let library = AppleScriptLibrary()
     let tracks: [Track]
-    do { tracks = MusicAlbumIDs.annotate(try library.fetchTracks()) }
+    do { tracks = MusicLibraryExtras.annotate(try library.fetchTracks()) }
     catch { fail("error reading library: \(error)") }
 
     var scan = Scan(name: "fix-\(Self_timestamp())", detectorID: DetectorRegistry.allID,
                     detected: DetectorRegistry.standard().detectAll(in: tracks))
-    for i in scan.groups.indices { scan.groups[i].decision = .approved }
+    let targets = scan.groups.indices.filter { scan.groups[$0].group.confidence >= autoFixConfidence }
+    for i in targets { scan.groups[i].decision = .approved }
+    let forReview = scan.groups.filter { $0.group.confidence < autoFixConfidence }
 
-    let targets = Array(scan.groups.indices)
+    if !forReview.isEmpty {
+        print("\(forReview.count) lower-confidence split(s) need review — open `musicfix app` to approve them:")
+        for g in forReview.map(\.group) {
+            print("  ? \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\": \(g.fixSummary)")
+        }
+        print("")
+    }
     guard !targets.isEmpty else {
-        print("No split albums to fix. 🎉")
+        print("No split albums to fix\(forReview.isEmpty ? ". 🎉" : " automatically.")")
         return
     }
 
@@ -32,7 +43,7 @@ func runFix(_ argv: [String]) {
         let g = scan.groups[gi].group
         let streamed = g.isStreamed ? "  [streamed]" : ""
         print("• \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\"  (\(g.totalTrackCount) tracks)\(streamed)")
-        print("    \(planSummary(scan.groups[gi].mergePlan()))")
+        print("    \(g.fixSummary)")
     }
 
     guard apply else {
@@ -117,16 +128,9 @@ func runUndo(_ argv: [String]) {
 
 // MARK: - Helpers
 
-private func planSummary(_ plan: MergePlan) -> String {
-    var parts: [String] = []
-    if let c = plan.targetCompilation {
-        parts.append("set compilation → \(c) on \(plan.trackIDs.count) tracks")
-    }
-    if let refile = plan.refileTrackIDs, !refile.isEmpty {
-        parts.append("re-file \(refile.count) split-off track(s) into the main album")
-    }
-    return parts.isEmpty ? "no change" : parts.joined(separator: "; ")
-}
+/// Detections at or above this confidence are fixed by `fix --apply` without
+/// review.
+private let autoFixConfidence = 0.7
 
 private func Self_timestamp() -> String {
     let f = DateFormatter()

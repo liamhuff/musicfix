@@ -12,7 +12,7 @@ func runDetect(_ argv: [String]) {
     let registry = DetectorRegistry.standard()
     let library = AppleScriptLibrary()
     let tracks: [Track]
-    do { tracks = MusicAlbumIDs.annotate(try library.fetchTracks()) }
+    do { tracks = MusicLibraryExtras.annotate(try library.fetchTracks()) }
     catch { fail("error reading library: \(error)") }
 
     print("Scanned \(tracks.count) tracks for split albums.\n")
@@ -30,12 +30,7 @@ func runDetect(_ argv: [String]) {
             for c in g.clusters {
                 print("     ◦ \(c.displayAlbumArtist) (\(c.trackCount) tracks)")
             }
-            if let comp = g.suggestedCompilation {
-                print("       → will set compilation = \(comp) on all \(g.totalTrackCount) tracks")
-            }
-            if let refile = g.refileTrackIDs, !refile.isEmpty {
-                print("       → will re-file \(refile.count) split-off track(s) into the main album")
-            }
+            print("       → will \(g.fixSummary)")
         }
     }
 

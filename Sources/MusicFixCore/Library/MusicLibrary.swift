@@ -35,6 +35,10 @@ public protocol MusicLibrary {
     /// *single* batched round-trip (one `osascript`) that isolates each track's
     /// write, so one failure neither aborts the batch nor loses its reason.
     func updateTracks(_ updates: [(persistentID: String, changes: TrackChanges)]) throws -> BatchWriteResult
+
+    /// Copy the cover of `source` onto each of `targets`, returning which targets
+    /// received it and why any didn't.
+    func copyArtwork(from source: String, to targets: [String]) throws -> BatchWriteResult
 }
 
 public extension MusicLibrary {

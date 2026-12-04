@@ -49,6 +49,10 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
     /// Stray tracks to re-file so Music recomputes their album (album-ID splits).
     /// `nil` when the merge is purely a compilation-flag change.
     public let refileTrackIDs: [String]?
+    /// Per-track edits that move tracks into the album (see `MergePlan.retag`).
+    public let retag: [String: TrackChanges]?
+    /// Track whose cover the retagged tracks receive.
+    public let artworkSourceID: String?
 
     public init(
         id: UUID = UUID(),
@@ -58,7 +62,9 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
         suggestedCompilation: Bool? = nil,
         clusters: [AlbumCluster],
         confidence: Double,
-        refileTrackIDs: [String]? = nil
+        refileTrackIDs: [String]? = nil,
+        retag: [String: TrackChanges]? = nil,
+        artworkSourceID: String? = nil
     ) {
         self.id = id
         self.detectorID = detectorID
@@ -68,6 +74,8 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
         self.clusters = clusters
         self.confidence = confidence
         self.refileTrackIDs = refileTrackIDs
+        self.retag = retag
+        self.artworkSourceID = artworkSourceID
     }
 
     /// Tracks across all fragments that are Apple Music streams.
@@ -78,6 +86,22 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
     /// True when this split involves Apple Music streamed tracks — the compilation
     /// regroup is exactly what merges their catalog-grouped tiles.
     public var isStreamed: Bool { streamedTrackCount > 0 }
+
+    /// One line describing what applying this group writes, for CLI/GUI review.
+    public var fixSummary: String {
+        if let retag, !retag.isEmpty {
+            let n = retag.count
+            return "move \(n) track\(n == 1 ? "" : "s") into “\(suggestedAlbum)”: retag, set compilation on all \(totalTrackCount), copy the album cover"
+        }
+        var parts: [String] = []
+        if let c = suggestedCompilation {
+            parts.append("set compilation = \(c) on all \(totalTrackCount) tracks")
+        }
+        if let refile = refileTrackIDs, !refile.isEmpty {
+            parts.append("re-file \(refile.count) split-off track\(refile.count == 1 ? "" : "s") into the main album")
+        }
+        return parts.isEmpty ? "no change" : parts.joined(separator: "; ")
+    }
 
     /// All track IDs across every cluster.
     public var allTrackIDs: [String] {
@@ -96,7 +120,9 @@ public struct SplitAlbumGroup: Equatable, Codable, Sendable, Identifiable {
             label: suggestedAlbum,
             targetCompilation: compilation ?? suggestedCompilation,
             trackIDs: allTrackIDs,
-            refileTrackIDs: refileTrackIDs
+            refileTrackIDs: refileTrackIDs,
+            retag: retag,
+            artworkSourceID: artworkSourceID
         )
     }
 }

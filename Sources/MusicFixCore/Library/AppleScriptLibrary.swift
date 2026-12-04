@@ -90,6 +90,33 @@ public struct AppleScriptLibrary: MusicLibrary {
         return result
     }
 
+    public func copyArtwork(from source: String, to targets: [String]) throws -> BatchWriteResult {
+        guard !targets.isEmpty else { return BatchWriteResult() }
+        // Same indexed access as `updateTracks`, for the same reliability reason.
+        let idsRaw = try runner.run(Self.persistentIDsScript())
+        let order = idsRaw.isEmpty ? [] : idsRaw.components(separatedBy: Self.unitSep)
+        var indexByID: [String: Int] = [:]
+        for (i, id) in order.enumerated() where indexByID[id] == nil { indexByID[id] = i + 1 }
+
+        var result = BatchWriteResult()
+        guard let sourceIndex = indexByID[source] else {
+            for target in targets { result.failures[target] = "artwork source track not found in library" }
+            return result
+        }
+        let resolved: [(index: Int, persistentID: String)] = targets.compactMap {
+            guard let index = indexByID[$0] else {
+                result.failures[$0] = "track not found in library"
+                return nil
+            }
+            return (index, $0)
+        }
+        guard !resolved.isEmpty else { return result }
+
+        let raw = try runner.run(Self.copyArtworkScript(sourceIndex: sourceIndex, targets: resolved))
+        Self.parseBatchResult(raw, into: &result)
+        return result
+    }
+
     /// Parse the batched write output: an `updated` section (unitSep-joined IDs),
     /// a group separator, then a `failed` section of `id<unitSep>reason` records
     /// separated by `recordSep`.
@@ -230,6 +257,37 @@ public struct AppleScriptLibrary: MusicLibrary {
             for setter in setterLines(for: update.changes, on: "tk") {
                 lines.append("        " + setter)
             }
+            lines.append("        set end of updatedIDs to \(id)")
+            lines.append("    on error errMsg")
+            lines.append("        set end of failedRecs to (\(id) & us & errMsg)")
+            lines.append("    end try")
+        }
+        lines.append("end tell")
+        lines.append("set AppleScript's text item delimiters to us")
+        lines.append("set uPart to updatedIDs as text")
+        lines.append("set AppleScript's text item delimiters to rs")
+        lines.append("set fPart to failedRecs as text")
+        lines.append("set AppleScript's text item delimiters to \"\"")
+        lines.append("return uPart & gs & fPart")
+        return lines.joined(separator: "\n")
+    }
+
+    /// AppleScript that reads the cover of track `sourceIndex` once and writes it
+    /// onto each target track, in the same updated/failed output format as
+    /// `batchUpdateScript`.
+    public static func copyArtworkScript(sourceIndex: Int, targets: [(index: Int, persistentID: String)]) -> String {
+        var lines: [String] = []
+        lines.append("set us to (ASCII character 31)")
+        lines.append("set rs to (ASCII character 30)")
+        lines.append("set gs to (ASCII character 29)")
+        lines.append("set updatedIDs to {}")
+        lines.append("set failedRecs to {}")
+        lines.append("tell application \"Music\"")
+        lines.append("    set img to raw data of artwork 1 of track \(sourceIndex) of library playlist 1")
+        for target in targets {
+            let id = quoted(target.persistentID)
+            lines.append("    try")
+            lines.append("        set data of artwork 1 of track \(target.index) of library playlist 1 to img")
             lines.append("        set end of updatedIDs to \(id)")
             lines.append("    on error errMsg")
             lines.append("        set end of failedRecs to (\(id) & us & errMsg)")

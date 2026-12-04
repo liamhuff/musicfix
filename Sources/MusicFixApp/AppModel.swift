@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
     nonisolated static func performScan(detectorID: String) async throws -> (Int, [SplitAlbumGroup]) {
         let library = AppleScriptLibrary()
         let registry = DetectorRegistry.standard()
-        let tracks = MusicAlbumIDs.annotate(try library.fetchTracks())
+        let tracks = MusicLibraryExtras.annotate(try library.fetchTracks())
         let groups = registry.detector(id: detectorID)?.detect(in: tracks) ?? registry.detectAll(in: tracks)
         return (tracks.count, groups)
     }

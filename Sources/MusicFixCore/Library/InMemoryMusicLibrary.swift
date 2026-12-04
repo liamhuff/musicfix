@@ -12,6 +12,8 @@ public final class InMemoryMusicLibrary: MusicLibrary {
     private var tracksByID: [String: Track]
     private var order: [String]
     public private(set) var writes: [WriteRecord] = []
+    /// Recorded `copyArtwork` calls (source, target).
+    public private(set) var artworkCopies: [(source: String, target: String)] = []
 
     public init(tracks: [Track] = []) {
         self.tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.persistentID, $0) })
@@ -32,6 +34,19 @@ public final class InMemoryMusicLibrary: MusicLibrary {
             throw ScriptError.applicationError("no track with persistent ID \(persistentID)")
         }
         tracksByID[persistentID] = changes.applied(to: existing)
+    }
+
+    public func copyArtwork(from source: String, to targets: [String]) throws -> BatchWriteResult {
+        var result = BatchWriteResult()
+        for target in targets {
+            guard tracksByID[source] != nil, tracksByID[target] != nil else {
+                result.failures[target] = "track not found"
+                continue
+            }
+            artworkCopies.append((source, target))
+            result.updated.insert(target)
+        }
+        return result
     }
 
     /// Current track for assertions in tests.

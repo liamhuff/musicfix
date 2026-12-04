@@ -39,6 +39,10 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
     /// what splits them across tiles. `nil` when unavailable.
     public var albumID: String?
 
+    /// When the track was added to the library (iTunesLibrary framework). Tracks
+    /// added in the same second came in together, normally from one album.
+    public var dateAdded: Date?
+
     public init(
         persistentID: String,
         name: String = "",
@@ -58,7 +62,8 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
         sortAlbumArtist: String = "",
         sortComposer: String = "",
         cloudStatus: String = "",
-        albumID: String? = nil
+        albumID: String? = nil,
+        dateAdded: Date? = nil
     ) {
         self.persistentID = persistentID
         self.name = name
@@ -79,6 +84,7 @@ public struct Track: Equatable, Hashable, Codable, Sendable {
         self.sortComposer = sortComposer
         self.cloudStatus = cloudStatus
         self.albumID = albumID
+        self.dateAdded = dateAdded
     }
 
     /// True for Apple Music streamed tracks, which Music groups by catalog album —
