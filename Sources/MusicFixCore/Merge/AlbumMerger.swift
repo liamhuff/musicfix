@@ -68,7 +68,7 @@ public struct AlbumMerger {
         var updates: [(persistentID: String, changes: TrackChanges)] = []
         var pendings: [Pending] = []
         for plan in plans {
-            var pending = Pending(label: plan.targetAlbum)
+            var pending = Pending(label: plan.label)
             for id in plan.trackIDs {
                 let changes = plan.changes(for: id)
                 if changes.isEmpty { continue }

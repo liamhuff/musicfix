@@ -1,89 +1,76 @@
 import XCTest
 @testable import MusicFixCore
 
-/// Exercises the whole pipeline against the in-memory library: detect → build a
-/// scan → approve → apply → verify the library is actually merged.
+/// Exercises the whole pipeline against the in-memory library:
+/// detect → build a scan → approve → apply → verify the compilation flag is
+/// unified → undo → verify it's restored.
 final class EndToEndTests: XCTestCase {
 
-    func testDetectApproveApplyMergesLibrary() throws {
-        let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
+    /// A mixed-flag compilation album plus a clean single-artist album.
+    private func fixture() -> InMemoryMusicLibrary {
+        InMemoryMusicLibrary(tracks: [
+            // "Sampler" — mixed compilation flag → should be detected & fixed.
+            Track(persistentID: "S1", artist: "A", albumArtist: "Various Artists", album: "Sampler", year: 2019, compilation: true),
+            Track(persistentID: "S2", artist: "B", albumArtist: "Various Artists", album: "Sampler", year: 2019, compilation: true),
+            Track(persistentID: "S3", artist: "C", albumArtist: "Various Artists", album: "Sampler", year: 2019, compilation: false),
+            // "Clean" — consistent, must be left untouched.
+            Track(persistentID: "C1", artist: "Band", albumArtist: "Band", album: "Clean", year: 2018, compilation: false),
+            Track(persistentID: "C2", artist: "Band", albumArtist: "Band", album: "Clean", year: 2018, compilation: false),
+        ])
+    }
 
-        // 1. Detect.
-        let detector = EditionSuffixDetector()
+    func testDetectApproveApplyUnifiesCompilation() throws {
+        let library = fixture()
+        let detector = CompilationDetector()
+
         let detected = detector.detect(in: try library.fetchTracks())
-        XCTAssertEqual(detected.count, 2)
+        XCTAssertEqual(detected.count, 1)
 
-        // 2. Build a scan and approve everything.
         var scan = Scan(name: "E2E", detectorID: detector.id, detected: detected)
         for i in scan.groups.indices { scan.groups[i].decision = .approved }
 
-        // 3. Apply approved plans.
-        let merger = AlbumMerger(library: library)
-        let results = merger.apply(scan.pendingApprovedPlans())
+        let results = AlbumMerger(library: library).apply(scan.pendingApprovedPlans())
         XCTAssertTrue(results.allSatisfy(\.isFullSuccess))
 
-        // 4. Re-scan: the splits should be gone.
-        let after = detector.detect(in: try library.fetchTracks())
-        XCTAssertTrue(after.isEmpty, "library should have no splits after merging")
+        // Re-scan: no split remains.
+        XCTAssertTrue(detector.detect(in: try library.fetchTracks()).isEmpty)
 
-        // 5. Concretely: each merged album now has exactly one title.
-        let tracks = try library.fetchTracks()
-        let midnightAlbums = Set(tracks.filter { $0.persistentID.hasPrefix("MID") }.map(\.album))
-        XCTAssertEqual(midnightAlbums, ["Midnight Tales"])
-        let harborAlbums = Set(tracks.filter { $0.persistentID.hasPrefix("ECHO") }.map(\.album))
-        XCTAssertEqual(harborAlbums, ["Harbor Lights"])
+        // The Sampler tracks now share one flag (majority → true).
+        let samplerFlags = Set(try library.fetchTracks()
+            .filter { $0.persistentID.hasPrefix("S") }.map(\.compilation))
+        XCTAssertEqual(samplerFlags, [true])
     }
 
-    func testHarborMergeFixesBlankAlbumArtist() throws {
-        let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-        let detected = EditionSuffixDetector().detect(in: try library.fetchTracks())
-        let harbor = try XCTUnwrap(detected.first { $0.suggestedAlbum == "Harbor Lights" })
-
-        AlbumMerger(library: library).apply(harbor.mergePlan())
-
-        // The previously-blank album artist fragment is now unified.
-        let artists = Set(try library.fetchTracks()
-            .filter { $0.persistentID.hasPrefix("ECHO") }
-            .map(\.albumArtist))
-        XCTAssertEqual(artists, ["Glass Harbor"])
-    }
-
-    func testCleanAlbumUntouchedAfterFullPipeline() throws {
-        let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-        let before = try library.fetchTracks().filter { $0.persistentID.hasPrefix("CLEAN") }
-
-        var scan = Scan(name: "E2E", detectorID: "edition-suffix",
-                        detected: EditionSuffixDetector().detect(in: try library.fetchTracks()))
+    func testCleanAlbumUntouched() throws {
+        let library = fixture()
+        var scan = Scan(name: "E2E", detectorID: "compilation",
+                        detected: CompilationDetector().detect(in: try library.fetchTracks()))
         for i in scan.groups.indices { scan.groups[i].decision = .approved }
         AlbumMerger(library: library).apply(scan.pendingApprovedPlans())
 
-        let after = try library.fetchTracks().filter { $0.persistentID.hasPrefix("CLEAN") }
-        XCTAssertEqual(before, after, "the clean album must be untouched")
-        // And no writes targeted clean tracks.
-        XCTAssertFalse(library.writes.contains { $0.persistentID.hasPrefix("CLEAN") })
+        XCTAssertFalse(library.writes.contains { $0.persistentID.hasPrefix("C") })
     }
 
     func testRejectedGroupsAreNotApplied() throws {
-        let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-        var scan = Scan(name: "E2E", detectorID: "edition-suffix",
-                        detected: EditionSuffixDetector().detect(in: try library.fetchTracks()))
-        // Reject all.
+        let library = fixture()
+        var scan = Scan(name: "E2E", detectorID: "compilation",
+                        detected: CompilationDetector().detect(in: try library.fetchTracks()))
         for i in scan.groups.indices { scan.groups[i].decision = .rejected }
         AlbumMerger(library: library).apply(scan.pendingApprovedPlans())
         XCTAssertTrue(library.writes.isEmpty, "rejected groups must not write")
     }
 
-    func testEditedTargetTitleIsWhatGetsWritten() throws {
-        let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-        var scan = Scan(name: "E2E", detectorID: "edition-suffix",
-                        detected: EditionSuffixDetector().detect(in: try library.fetchTracks()))
-        let idx = try XCTUnwrap(scan.groups.firstIndex { $0.group.suggestedAlbum == "Midnight Tales" })
+    func testPerAlbumCompilationOverride() throws {
+        let library = fixture()
+        var scan = Scan(name: "E2E", detectorID: "compilation",
+                        detected: CompilationDetector().detect(in: try library.fetchTracks()))
+        let idx = try XCTUnwrap(scan.groups.firstIndex { $0.group.suggestedAlbum == "Sampler" })
         scan.groups[idx].decision = .approved
-        scan.groups[idx].editedAlbum = "Midnight Tales (Complete)"
+        scan.groups[idx].compilationOverride = false   // override the majority (true)
 
         AlbumMerger(library: library).apply(scan.pendingApprovedPlans())
-        let albums = Set(try library.fetchTracks()
-            .filter { $0.persistentID.hasPrefix("MID") }.map(\.album))
-        XCTAssertEqual(albums, ["Midnight Tales (Complete)"])
+        let flags = Set(try library.fetchTracks()
+            .filter { $0.persistentID.hasPrefix("S") }.map(\.compilation))
+        XCTAssertEqual(flags, [false], "user override should win over the detector's suggestion")
     }
 }

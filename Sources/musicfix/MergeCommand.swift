@@ -1,15 +1,17 @@
 import Foundation
 import MusicFixCore
 
-/// `musicfix merge` — either the offline demo or a live single-album merge.
+/// `musicfix merge` — regroup a split album by unifying its compilation flag.
 ///
 ///   musicfix merge --demo
-///       Merge a known split in the in-memory demo library and show undo.
+///       Regroup a known compilation split in the in-memory demo library, showing
+///       the before/after and the undo round-trip.
 ///
-///   musicfix merge --album "X" [--artist "Y"] [--into "Z"]
-///                  [--sort-strategy base|clear|keep] [--dry-run]
-///       Collect every track whose normalized album matches --album (and optional
-///       --artist) and rewrite them to one canonical album title (--into).
+///   musicfix merge --album "X" [--artist "Y"] [--compilation true|false] [--dry-run]
+///       Collect every track whose album matches --album (and optional --artist)
+///       and set `compilation` on all of them so Music regroups the album into one
+///       tile. Defaults to compilation=true (the regroup); pass --compilation false
+///       to instead pull the album out of "Compilations".
 func runMerge(_ argv: [String]) {
     let args = ArgScanner(argv)
     if args.flag("--demo") { runMergeDemo(); return }
@@ -18,49 +20,47 @@ func runMerge(_ argv: [String]) {
 
 private func runMergeDemo() {
     let library = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-    let detector = EditionSuffixDetector()
+    let detector = CompilationDetector()
     let all = (try? library.fetchTracks()) ?? []
 
     print("MusicFix merge — DEMO mode\n")
-    print("Detected splits:")
+    print("Detected compilation splits:")
     let groups = detector.detect(in: all)
     for g in groups {
-        print("• \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\" (confidence \(String(format: "%.2f", g.confidence)))")
+        print("• \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\"  → compilation = \(g.suggestedCompilation ?? true)")
         for c in g.clusters {
-            print("    fragment: \"\(c.displayAlbum)\" (\(c.trackCount) tracks)")
+            print("    fragment: \(c.displayAlbumArtist) (\(c.trackCount) tracks)")
         }
     }
 
     guard let target = groups.first else { print("\nNothing to merge."); return }
-    print("\nMerging first split: \"\(target.suggestedAlbum)\"")
-    let originalAlbums = Set(target.allTrackIDs.compactMap { library.track($0)?.album })
-    printTracks(target.allTrackIDs.compactMap { library.track($0) }, title: "Before")
+    print("\nMerging: \"\(target.suggestedAlbum)\"")
+    func comps() -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: target.allTrackIDs.compactMap { id in
+            library.track(id).map { (id, $0.compilation) }
+        })
+    }
+    let before = comps()
 
     let merger = AlbumMerger(library: library)
     let result = merger.apply(target.mergePlan())
+    let after = comps()
+    print("Updated \(result.updatedTrackIDs.count) tracks, \(result.failures.count) failures.")
+    print("compilation flag now uniform: " + (Set(after.values).count == 1 ? "✅ all \(after.values.first ?? true)" : "❌ \(after)"))
 
-    printTracks(target.allTrackIDs.compactMap { library.track($0) }, title: "After")
-    print("\nUpdated \(result.updatedTrackIDs.count) tracks, \(result.failures.count) failures.")
-    let merged = Set(target.allTrackIDs.compactMap { library.track($0)?.album })
-    print("All fragments now share one album: " + (merged.count == 1 ? "✅ \"\(merged.first ?? "")\"" : "❌ still split: \(merged)"))
-
-    print("\nUndoing the merge using its receipt (\(result.undo.trackCount) tracks)…")
     _ = merger.undo(result.undo)
-    printTracks(target.allTrackIDs.compactMap { library.track($0) }, title: "After undo")
-    let restored = Set(target.allTrackIDs.compactMap { library.track($0)?.album })
-    print("Restored to original titles: " + (restored == originalAlbums ? "✅ \(restored.sorted())" : "❌ got \(restored.sorted())"))
+    let restored = comps()
+    print("After undo, restored to original flags: " + (restored == before ? "✅" : "❌"))
 }
 
 private func runMergeLive(_ args: ArgScanner) {
     guard let album = args.value("--album") else {
         fail("error: --album is required (or use --demo)", code: 2)
     }
-    guard let strategy = SortStrategyArg(rawValue: args.value("--sort-strategy") ?? "base") else {
-        fail("invalid --sort-strategy. Use base, clear, or keep.", code: 2)
-    }
     let artist = args.value("--artist")
-    let target = args.value("--into") ?? album
     let dryRun = args.flag("--dry-run")
+    // Default: regroup by marking the album a compilation. --compilation overrides.
+    let compilation = parseCompilation(args.value("--compilation")) ?? true
 
     let library = AppleScriptLibrary()
     let normalizer = AlbumNormalizer()
@@ -77,48 +77,24 @@ private func runMergeLive(_ args: ArgScanner) {
 
     guard !matches.isEmpty else { print("No tracks matched album \"\(album)\"."); return }
 
-    let streamed = matches.filter(\.isStreamed).count
-    // Streamed tiles only merge when marked as a compilation; do that by default
-    // for streamed albums unless --no-regroup is given.
-    let regroup = streamed > 0 && !args.flag("--no-regroup")
-    let sort = sortTargets(strategy, matched: matches)
-    print("Will merge \(matches.count) tracks into album \"\(target)\":")
+    print("Will set compilation = \(compilation) on \(matches.count) track(s) of \"\(album)\":")
     printTracks(matches, title: "Matched")
-
-    if streamed > 0 {
-        print("\n⚠︎  \(streamed)/\(matches.count) of these are Apple Music streams (group by catalog album).")
-        if regroup {
-            print("   → will set compilation = true so Music regroups them (files under “Compilations”).")
-            print("     Pass --no-regroup to write tags only instead.")
-        } else {
-            print("   --no-regroup: writing tags only; streamed tiles may stay split.")
-        }
+    let alreadyUniform = Set(matches.map(\.compilation)) == [compilation]
+    if alreadyUniform {
+        print("\nNote: every matched track already has compilation = \(compilation); this will be a no-op.")
     }
-
-    print("\nSort strategy: \(strategy.rawValue)")
-    switch sort.album {
-    case nil: print("  Sort Album: left unchanged")
-    case let v? where v.isEmpty: print("  Sort Album: cleared on all \(matches.count) tracks")
-    case let v?: print("  Sort Album: → \"\(v)\" on all \(matches.count) tracks")
+    if compilation {
+        print("\n→ Music will regroup these under “Compilations” (grouped by album title).")
     }
 
     if dryRun { print("\n--dry-run: no changes written."); return }
 
-    let plan = MergePlan(
-        targetAlbum: target,
-        targetAlbumArtist: artist,
-        targetCompilation: regroup ? true : nil,
-        targetSortAlbum: sort.album,
-        targetSortAlbumArtist: sort.albumArtist,
-        trackIDs: matches.map(\.persistentID)
-    )
-    // Reuse the snapshot we already fetched (no second 4s library read).
-    // One plan in → exactly one result out.
+    let plan = MergePlan(label: album, targetCompilation: compilation, trackIDs: matches.map(\.persistentID))
+    // Reuse the snapshot we already fetched. One plan in → one result out.
     let result = AlbumMerger(library: library).apply([plan], snapshot: tracks)[0]
     print("\nUpdated \(result.updatedTrackIDs.count) tracks, \(result.failures.count) failures.")
-    reportFailures([(target, result.failures)])
-    if regroup {
-        print("\nMarked as a compilation to regroup the streamed tiles. They should now show as one")
-        print("album under “Compilations”. To revert: set compilation = false on these tracks.")
+    reportFailures([(album, result.failures)])
+    if !result.updatedTrackIDs.isEmpty {
+        print("To revert: musicfix merge --album \"\(album)\"\(artist.map { " --artist \"\($0)\"" } ?? "") --compilation \(!compilation)")
     }
 }

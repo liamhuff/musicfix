@@ -31,11 +31,6 @@ private struct Toolbar: ToolbarContent {
             .pickerStyle(.segmented)
             .help("Demo runs offline; Live edits your real Music.app library.")
 
-            Picker("Detector", selection: $model.detectorID) {
-                ForEach(model.detectors, id: \.id) { Text($0.displayName).tag($0.id) }
-            }
-            .frame(minWidth: 200)
-
             Button {
                 model.scanLibrary()
             } label: {
@@ -142,31 +137,15 @@ private struct GroupRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     ConfidenceBadge(value: g.wrappedValue.group.confidence)
-                    if g.wrappedValue.group.hasSortDivergence {
-                        Label("Sort split", systemImage: "textformat.abc")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.purple.opacity(0.2), in: Capsule())
-                            .foregroundStyle(.purple)
-                            .help("Fragments disagree on Sort Album / Sort Album Artist. Merging will unify these hidden Sorting fields to the base value.")
-                    }
-                    if let comp = g.wrappedValue.group.suggestedCompilation {
-                        Label("Compilation", systemImage: "person.3")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color.teal.opacity(0.2), in: Capsule())
-                            .foregroundStyle(.teal)
-                            .help("Tracks disagree on the compilation flag. Merging will set compilation = \(comp) on all tracks.")
-                    }
                     if g.wrappedValue.group.isStreamed {
                         Label("Streamed", systemImage: "cloud")
                             .font(.caption2.bold())
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Color.orange.opacity(0.2), in: Capsule())
                             .foregroundStyle(.orange)
-                            .help("\(g.wrappedValue.group.streamedTrackCount) of \(g.wrappedValue.group.totalTrackCount) tracks are Apple Music streams. Music groups these by catalog album, so a tag merge may not visually regroup them until they're downloaded.")
+                            .help("\(g.wrappedValue.group.streamedTrackCount) of \(g.wrappedValue.group.totalTrackCount) tracks are Apple Music streams. The compilation flag is what regroups their catalog-split tiles.")
                     }
-                    Text(g.wrappedValue.group.suggestedAlbumArtist)
+                    Text("“\(g.wrappedValue.group.suggestedAlbum)” — \(g.wrappedValue.group.suggestedAlbumArtist)")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
                     if g.wrappedValue.isApplied {
@@ -184,45 +163,27 @@ private struct GroupRow: View {
                     }
                 }
 
-                HStack(spacing: 12) {
-                    LabeledField(label: "Album", text: Binding(
-                        get: { g.wrappedValue.editedAlbum ?? g.wrappedValue.group.suggestedAlbum },
-                        set: { g.wrappedValue.editedAlbum = $0 }
-                    ))
-                    LabeledField(label: "Album Artist", text: Binding(
-                        get: { g.wrappedValue.editedAlbumArtist ?? g.wrappedValue.group.suggestedAlbumArtist },
-                        set: { g.wrappedValue.editedAlbumArtist = $0 }
-                    ))
-                }
-
                 ForEach(Array(g.wrappedValue.group.clusters.enumerated()), id: \.offset) { _, c in
                     HStack {
                         Image(systemName: "arrow.triangle.merge").foregroundStyle(.tertiary)
-                        Text("“\(c.displayAlbum)”").font(.callout)
+                        Text(c.displayAlbumArtist).font(.callout)
                         Text("· \(c.trackCount) tracks").font(.caption).foregroundStyle(.secondary)
-                        if g.wrappedValue.group.hasSortDivergence {
-                            Text("· Sort Album: \(c.displaySortAlbum.isEmpty ? "—" : "“\(c.displaySortAlbum)”")")
-                                .font(.caption).foregroundStyle(.purple)
+                    }
+                }
+
+                if !g.wrappedValue.isApplied {
+                    HStack(spacing: 8) {
+                        Text("Set compilation:").font(.caption).foregroundStyle(.secondary)
+                        Picker("", selection: g.effectiveCompilation) {
+                            Text("true").tag(true)
+                            Text("false").tag(false)
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 130)
+                        .help("true files the album under “Compilations” (the regroup); false pulls it out.")
+                        Text("on all \(g.wrappedValue.group.totalTrackCount) tracks").font(.caption).foregroundStyle(.secondary)
                     }
-                }
-                if g.wrappedValue.group.hasSortDivergence {
-                    SortStrategyControl(group: g)
-                }
-                if let comp = g.wrappedValue.group.suggestedCompilation {
-                    Text("→ will set compilation = \(comp ? "true" : "false") on all \(g.wrappedValue.group.totalTrackCount) tracks")
-                        .font(.caption).foregroundStyle(.teal)
-                }
-                if g.wrappedValue.group.isStreamed {
-                    Text("⚠︎ \(g.wrappedValue.group.streamedTrackCount)/\(g.wrappedValue.group.totalTrackCount) tracks are Apple Music streams (group by catalog album)")
-                        .font(.caption).foregroundStyle(.orange)
-                    Toggle(isOn: g.effectiveStreamedRegroup) {
-                        Text("Regroup via compilation flag (files the album under “Compilations”)")
-                            .font(.caption)
-                    }
-                    .toggleStyle(.checkbox)
-                    .disabled(g.wrappedValue.isApplied)
-                    .help("Apple Music streams only regroup when marked as a compilation. On = set compilation=true so the tiles merge; off = write tags only (tiles may stay split).")
                 }
 
                 if let messages = model.groupFailures[groupID], !messages.isEmpty {
@@ -259,36 +220,6 @@ func friendlyFailure(_ raw: String) -> String {
 
 // MARK: - Small components
 
-private struct SortStrategyControl: View {
-    @Binding var group: ScanGroup
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "textformat.abc").foregroundStyle(.purple).font(.caption)
-            Picker("Sort", selection: $group.effectiveSortStrategy) {
-                ForEach(SortStrategy.allCases, id: \.self) { strategy in
-                    Text(strategy.label).tag(strategy)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 170)
-            .disabled(group.isApplied)
-            .help(group.effectiveSortStrategy.detail)
-            Text(preview).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private var preview: String {
-        let n = group.group.totalTrackCount
-        switch group.targetSortValues.album {
-        case nil: return "Sorting fields left unchanged"
-        case let v? where v.isEmpty: return "Sort Album cleared on all \(n) tracks"
-        case let v?: return "Sort Album → “\(v)” on all \(n) tracks"
-        }
-    }
-}
-
 private struct DecisionControl: View {
     @Binding var decision: MergeDecision
     var body: some View {
@@ -312,17 +243,6 @@ private struct ConfidenceBadge: View {
             .foregroundStyle(color)
     }
     private var color: Color { value >= 0.8 ? .green : value >= 0.6 ? .orange : .red }
-}
-
-private struct LabeledField: View {
-    let label: String
-    @Binding var text: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            TextField(label, text: $text).textFieldStyle(.roundedBorder)
-        }
-    }
 }
 
 private struct StatusBar: View {

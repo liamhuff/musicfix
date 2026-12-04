@@ -52,7 +52,7 @@ public struct CompilationDetector: SplitAlbumDetector {
             let unifyToCompilation = comps.count >= nonComps.count
             let winners = unifyToCompilation ? comps : nonComps
             let displayAlbum = group.first?.album ?? title
-            let suggestedArtist = Clustering.mostCommon(winners.map(\.effectiveAlbumArtist))
+            let suggestedArtist = Self.mostCommon(winners.map(\.effectiveAlbumArtist))
 
             let clusters = [
                 cluster(comps, album: displayAlbum, tag: "compilation"),
@@ -77,8 +77,19 @@ public struct CompilationDetector: SplitAlbumDetector {
         return groups
     }
 
+    /// Most frequent value (ties → first seen); "" if empty.
+    static func mostCommon(_ values: [String]) -> String {
+        var counts: [String: Int] = [:]
+        var order: [String] = []
+        for v in values {
+            if counts[v] == nil { order.append(v) }
+            counts[v, default: 0] += 1
+        }
+        return order.max { (counts[$0] ?? 0) < (counts[$1] ?? 0) } ?? ""
+    }
+
     private func cluster(_ tracks: [Track], album: String, tag: String) -> AlbumCluster {
-        let artist = Clustering.mostCommon(tracks.map(\.effectiveAlbumArtist))
+        let artist = Self.mostCommon(tracks.map(\.effectiveAlbumArtist))
         return AlbumCluster(
             key: AlbumKey(albumArtist: "\(artist) [\(tag)]", album: album),
             trackIDs: tracks.map(\.persistentID),

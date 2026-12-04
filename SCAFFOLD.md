@@ -54,18 +54,18 @@ Sources/
       AppleScriptLibrary.swift   ← MusicLibrary over a ScriptRunner (script gen+parse)
       InMemoryMusicLibrary.swift ← test/dev fake; records all writes
     Merge/
-      MergePlan.swift            ← target album identity + track ids + overrides
-      AlbumMerger.swift          ← applies MergePlans to a MusicLibrary
+      MergePlan.swift            ← compilation value + track ids to write
+      MergeUndo.swift            ← per-track inverse receipt for reversal
+      AlbumMerger.swift          ← applies MergePlans to a MusicLibrary (batched)
     Detect/
-      SplitAlbumGroup.swift      ← one detected split (N clusters that are 1 album)
+      SplitAlbumGroup.swift      ← one detected split (the two flag-fragments)
       SplitAlbumDetector.swift   ← protocol + DetectorRegistry
       Heuristics/
-        EditionSuffixDetector.swift  ← default: normalize titles, group, flag splits
-        FuzzyTitleDetector.swift     ← alt: edit-distance title clustering
+        CompilationDetector.swift  ← the built-in: group by title, flag mixed compilation
     Checkpoint/
       Scan.swift                 ← Codable checkpoint: groups + user decisions
       CheckpointStore.swift      ← load/save scans as JSON in a directory
-  musicfix-merge/                ← CLI proof-of-concept: merge a named album
+  musicfix/                      ← the unified CLI (detect/merge/fix/undo/…)
     main.swift
   musicfix-detect/               ← CLI: scan library, print/save detected splits
     main.swift

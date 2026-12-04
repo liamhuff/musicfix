@@ -61,33 +61,11 @@ func makeLibrary(demo: Bool) -> MusicLibrary {
     demo ? InMemoryMusicLibrary(tracks: DemoData.splitLibrary()) : AppleScriptLibrary()
 }
 
-// MARK: - Sort strategy (parity with the GUI)
-
-enum SortStrategyArg: String {
-    case base, clear, keep
-}
-
-func mostCommon(_ values: [String]) -> String {
-    var counts: [String: Int] = [:]
-    var order: [String] = []
-    for v in values {
-        if counts[v] == nil { order.append(v) }
-        counts[v, default: 0] += 1
-    }
-    return order.max { (counts[$0] ?? 0) < (counts[$1] ?? 0) } ?? ""
-}
-
-/// The Sort Album / Sort Album Artist a merge writes for `matched` under
-/// `strategy`; `nil` means "leave untouched".
-func sortTargets(_ strategy: SortStrategyArg, matched: [Track]) -> (album: String?, albumArtist: String?) {
-    switch strategy {
-    case .keep:
-        return (nil, nil)
-    case .clear:
-        return ("", "")
-    case .base:
-        let album = Set(matched.map(\.sortAlbum)).count > 1 ? mostCommon(matched.map(\.sortAlbum)) : nil
-        let artist = Set(matched.map(\.effectiveSortAlbumArtist)).count > 1 ? mostCommon(matched.map(\.effectiveSortAlbumArtist)) : nil
-        return (album, artist)
+/// Parse a `--compilation true|false` value; `nil` if the flag wasn't given.
+func parseCompilation(_ raw: String?) -> Bool? {
+    switch raw?.lowercased() {
+    case "true", "yes", "1", "on": return true
+    case "false", "no", "0", "off": return false
+    default: return nil
     }
 }

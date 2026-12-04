@@ -16,7 +16,7 @@ public enum LibrarySource: String, Sendable, CaseIterable, Identifiable {
 @MainActor
 final class AppModel: ObservableObject {
     @Published var source: LibrarySource = .demo
-    @Published var detectorID: String = "all"
+    @Published var detectorID: String = "compilation"
     @Published var scan: Scan?
     @Published var savedScans: [Scan] = []
     @Published var status: String = "Ready."
@@ -148,17 +148,11 @@ final class AppModel: ObservableObject {
         refreshSaved()
     }
 
-    func setDecision(_ decision: MergeDecision, for groupID: UUID) {
-        guard var s = scan, let i = s.groups.firstIndex(where: { $0.id == groupID }) else { return }
-        s.groups[i].decision = decision
-        scan = s
-    }
-
     // MARK: - Off-main-actor workers
 
     nonisolated static func performScan(source: LibrarySource, detectorID: String) async throws -> (Int, [SplitAlbumGroup]) {
         let library: MusicLibrary = makeLibrary(source)
-        let detector = DetectorRegistry.standard().detector(id: detectorID) ?? EditionSuffixDetector()
+        let detector = DetectorRegistry.standard().detector(id: detectorID) ?? CompilationDetector()
         let tracks = try library.fetchTracks()
         return (tracks.count, detector.detect(in: tracks))
     }

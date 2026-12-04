@@ -1,26 +1,19 @@
 import Foundation
 import MusicFixCore
 
-/// `musicfix fix [--demo] [--streamed] [--detector ID] [--apply]`
-/// Scan the library, then fix every detected split in one batched write. Safe by
-/// default: it only previews (dry-run) unless `--apply` is given, and on apply it
-/// saves a checkpoint with undo receipts so the whole batch can be reverted with
-/// `musicfix undo`.
+/// `musicfix fix [--demo] [--apply]`
+/// Scan the library for compilation splits, then fix every one in a single
+/// batched write. Safe by default: it only previews (dry-run) unless `--apply` is
+/// given, and on apply it saves a checkpoint with undo receipts so the whole batch
+/// can be reverted with `musicfix undo`.
 ///
-///   --streamed   Only fix Apple Music streamed splits (compilation-regroup).
-///   --apply      Actually write the changes (otherwise: preview only).
+///   --apply   Actually write the changes (otherwise: preview only).
 func runFix(_ argv: [String]) {
     let args = ArgScanner(argv)
     let demo = args.flag("--demo")
-    let streamedOnly = args.flag("--streamed")
     let apply = args.flag("--apply")
-    let detectorID = args.value("--detector") ?? "all"
 
-    let registry = DetectorRegistry.standard()
-    guard let detector = registry.detector(id: detectorID) else {
-        fail("unknown detector \"\(detectorID)\". Available: \(registry.order.joined(separator: ", "))", code: 2)
-    }
-
+    let detector = CompilationDetector()
     let library = makeLibrary(demo: demo)
     let tracks: [Track]
     do { tracks = try library.fetchTracks() }
@@ -30,19 +23,17 @@ func runFix(_ argv: [String]) {
                     detected: detector.detect(in: tracks))
     for i in scan.groups.indices { scan.groups[i].decision = .approved }
 
-    let targets = scan.groups.indices.filter { streamedOnly ? scan.groups[$0].group.isStreamed : true }
+    let targets = Array(scan.groups.indices)
     guard !targets.isEmpty else {
-        print("No \(streamedOnly ? "streamed " : "")split albums to fix. 🎉")
+        print("No compilation splits to fix. 🎉")
         return
     }
 
-    print("Found \(targets.count) album(s) to fix\(streamedOnly ? " (streamed only)" : ""):\n")
+    print("Found \(targets.count) compilation split(s) to fix:\n")
     for gi in targets {
         let g = scan.groups[gi].group
-        var tags = ""
-        if g.isStreamed { tags += " [streamed]" }
-        if g.hasSortDivergence { tags += " [sort]" }
-        print("• \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\"  (\(g.totalTrackCount) tracks)\(tags)")
+        let streamed = g.isStreamed ? "  [streamed]" : ""
+        print("• \(g.suggestedAlbumArtist) — \"\(g.suggestedAlbum)\"  (\(g.totalTrackCount) tracks)\(streamed)")
         print("    \(planSummary(scan.groups[gi].mergePlan()))")
     }
 
@@ -133,11 +124,10 @@ func runUndo(_ argv: [String]) {
 // MARK: - Helpers
 
 private func planSummary(_ plan: MergePlan) -> String {
-    var parts = ["album → \"\(plan.targetAlbum)\""]
-    if let a = plan.targetAlbumArtist, !a.isEmpty { parts.append("album artist → \"\(a)\"") }
-    if let s = plan.targetSortAlbum { parts.append("sort album → \(s.isEmpty ? "(blank)" : "\"\(s)\"")") }
-    if let c = plan.targetCompilation { parts.append("compilation → \(c)") }
-    return parts.joined(separator: "; ")
+    if let c = plan.targetCompilation {
+        return "set compilation → \(c) on \(plan.trackIDs.count) tracks"
+    }
+    return "no change"
 }
 
 private func Self_timestamp() -> String {

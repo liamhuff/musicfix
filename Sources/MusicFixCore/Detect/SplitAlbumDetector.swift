@@ -25,19 +25,10 @@ public struct DetectorRegistry {
         self.order = detectors.map(\.id)
     }
 
-    /// The built-in detectors, default first.
+    /// The built-in detectors. MusicFix merges by unifying the compilation flag,
+    /// so the sole detector finds albums whose tracks disagree on it.
     public static func standard() -> DetectorRegistry {
-        let edition = EditionSuffixDetector()
-        let sort = SortDivergenceDetector()
-        let compilation = CompilationDetector()
-        return DetectorRegistry([
-            // Default: run the high-precision detectors together and merge overlaps.
-            CombinedDetector(detectors: [edition, sort, compilation]),
-            edition,
-            sort,
-            compilation,
-            FuzzyTitleDetector(),
-        ])
+        DetectorRegistry([CompilationDetector()])
     }
 
     public func detector(id: String) -> SplitAlbumDetector? {
@@ -49,6 +40,6 @@ public struct DetectorRegistry {
     }
 
     public var defaultDetector: SplitAlbumDetector {
-        all.first ?? EditionSuffixDetector()
+        all.first ?? CompilationDetector()
     }
 }

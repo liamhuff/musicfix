@@ -21,7 +21,6 @@ final class CompilationTests: XCTestCase {
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.totalTrackCount, 3)
         XCTAssertEqual(groups.first?.suggestedCompilation, true) // majority
-        XCTAssertTrue(groups.first?.hasCompilationFix == true)
     }
 
     func testNoFlagWhenAllConsistent() {
@@ -84,18 +83,11 @@ final class CompilationTests: XCTestCase {
         XCTAssertEqual(comp?.totalTrackCount, 4)
     }
 
-    func testRegistryIncludesCompilationDetector() {
-        XCTAssertNotNil(DetectorRegistry.standard().detector(id: "compilation"))
-    }
-
-    func testOtherDetectorsDontFlagCompilationOnlySplit() {
-        // Title/sort detectors must not report the compilation-only split.
-        let tracks = [
-            va("1", artist: "A", compilation: true),
-            va("2", artist: "B", compilation: false),
-        ]
-        XCTAssertNil(EditionSuffixDetector().detect(in: tracks).first)
-        XCTAssertNil(SortDivergenceDetector().detect(in: tracks).first)
+    func testRegistryIsCompilationOnly() {
+        let registry = DetectorRegistry.standard()
+        XCTAssertNotNil(registry.detector(id: "compilation"))
+        XCTAssertEqual(registry.order, ["compilation"])
+        XCTAssertEqual(registry.defaultDetector.id, "compilation")
     }
 
     // MARK: - Merge applies (and undoes) the compilation flag

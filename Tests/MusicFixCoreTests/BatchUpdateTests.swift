@@ -137,7 +137,7 @@ final class BatchUpdateTests: XCTestCase {
             return fullRead(rows)
         }
         let merger = AlbumMerger(library: AppleScriptLibrary(runner: runner))
-        let result = merger.apply(MergePlan(targetAlbum: "New", trackIDs: ["ID1", "ID2"]))
+        let result = merger.apply(MergePlan(label: "New", targetCompilation: true, trackIDs: ["ID1", "ID2"]))
 
         XCTAssertEqual(Set(result.updatedTrackIDs), ["ID1", "ID2"])
         XCTAssertTrue(result.isFullSuccess)
@@ -157,8 +157,8 @@ final class BatchUpdateTests: XCTestCase {
         }
         let merger = AlbumMerger(library: AppleScriptLibrary(runner: runner))
         let results = merger.apply([
-            MergePlan(targetAlbum: "A", trackIDs: ["ID1", "ID2", "ID3"]),
-            MergePlan(targetAlbum: "B", trackIDs: ["ID4", "ID5", "ID6"]),
+            MergePlan(label: "A", targetCompilation: true, trackIDs: ["ID1", "ID2", "ID3"]),
+            MergePlan(label: "B", targetCompilation: true, trackIDs: ["ID4", "ID5", "ID6"]),
         ])
         XCTAssertEqual(results.count, 2)
         XCTAssertTrue(results.allSatisfy(\.isFullSuccess))
@@ -176,7 +176,7 @@ final class BatchUpdateTests: XCTestCase {
             return fullRead(rows)
         }
         let merger = AlbumMerger(library: AppleScriptLibrary(runner: runner))
-        let result = merger.apply(MergePlan(targetAlbum: "New", trackIDs: ["ID1", "ID2"]))
+        let result = merger.apply(MergePlan(label: "New", targetCompilation: true, trackIDs: ["ID1", "ID2"]))
         XCTAssertEqual(result.updatedTrackIDs, ["ID1"])
         XCTAssertEqual(result.failures.map(\.persistentID), ["ID2"])
         XCTAssertEqual(result.undo.trackCount, 1, "undo only covers writes that landed")
@@ -196,7 +196,7 @@ final class BatchUpdateTests: XCTestCase {
             return fullRead(rows)
         }
         let merger = AlbumMerger(library: AppleScriptLibrary(runner: runner))
-        let result = merger.apply(MergePlan(targetAlbum: "New", trackIDs: ["ID1", "ID2"]))
+        let result = merger.apply(MergePlan(label: "New", targetCompilation: true, trackIDs: ["ID1", "ID2"]))
         XCTAssertEqual(result.updatedTrackIDs, ["ID1"])
         let failure = result.failures.first { $0.persistentID == "ID2" }
         XCTAssertEqual(failure?.message, "Music got an error: File permission error.")
