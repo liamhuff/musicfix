@@ -1,17 +1,16 @@
 import Foundation
 import MusicFixCore
 
-/// `musicfix detect|scan [--demo] [--save NAME]`
-/// Scan the library (or demo data) for compilation splits — albums whose tracks
+/// `musicfix detect|scan [--save NAME]`
+/// Scan the library for compilation splits — albums whose tracks
 /// disagree on the compilation flag — print them, and optionally persist a
 /// reviewable checkpoint.
 func runDetect(_ argv: [String]) {
     let args = ArgScanner(argv)
-    let demo = args.flag("--demo")
     let saveName = args.value("--save")
 
     let detector = CompilationDetector()
-    let library = makeLibrary(demo: demo)
+    let library = AppleScriptLibrary()
     let tracks: [Track]
     do { tracks = try library.fetchTracks() }
     catch { fail("error reading library: \(error)") }

@@ -1,13 +1,13 @@
 import Foundation
+@testable import MusicFixCore
 
-/// A synthetic library for the `--demo` CLI flags, the GUI's offline mode, and
-/// tests. It contains a clean album (never flagged) plus two "compilation split"
+/// A synthetic library for tests. It contains a clean album (never flagged) plus two "compilation split"
 /// albums — where Music left some tracks flagged as a compilation and de-flagged
 /// others, so the album fragments into separate tiles. One of the splits is all
 /// Apple Music streams, to show the streamed indicator.
-public enum DemoData {
+enum Fixtures {
 
-    public static func splitLibrary() -> [Track] {
+    static func splitLibrary() -> [Track] {
         var tracks: [Track] = []
 
         // --- A clean, consistent album (should NOT be flagged) ---

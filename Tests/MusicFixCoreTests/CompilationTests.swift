@@ -75,8 +75,8 @@ final class CompilationTests: XCTestCase {
         XCTAssertEqual(CompilationDetector().detect(in: tracks).count, 1)
     }
 
-    func testDemoDataCompilationSplit() {
-        let groups = CompilationDetector().detect(in: DemoData.splitLibrary())
+    func testFixtureCompilationSplit() {
+        let groups = CompilationDetector().detect(in: Fixtures.splitLibrary())
         let comp = groups.first { $0.suggestedAlbum == "Summer Sampler 2019" }
         XCTAssertNotNil(comp)
         XCTAssertEqual(comp?.suggestedCompilation, true)

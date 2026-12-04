@@ -1,21 +1,12 @@
 import Foundation
 import MusicFixCore
 
-/// Where the GUI reads/writes tracks from.
-public enum LibrarySource: String, Sendable, CaseIterable, Identifiable {
-    case demo   // synthetic split library, no Music.app needed
-    case live   // the user's real Music.app library via AppleScript
-    public var id: String { rawValue }
-    public var label: String { self == .demo ? "Demo data" : "Live Music.app" }
-}
-
 /// View model tying detection, checkpointing, and merging together. All heavy /
 /// AppleScript work runs off the main actor via `nonisolated` statics that build
 /// their own library instance; only `Sendable` values (`[SplitAlbumGroup]`,
 /// `Scan`, `MergePlan`) cross back.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var source: LibrarySource = .demo
     @Published var detectorID: String = "compilation"
     @Published var scan: Scan?
     @Published var savedScans: [Scan] = []
@@ -36,12 +27,11 @@ final class AppModel: ObservableObject {
 
     func scanLibrary() {
         isBusy = true
-        status = "Scanning \(source.label)…"
-        let source = self.source
+        status = "Scanning Music.app…"
         let detectorID = self.detectorID
         Task {
             do {
-                let (count, groups) = try await Self.performScan(source: source, detectorID: detectorID)
+                let (count, groups) = try await Self.performScan(detectorID: detectorID)
                 let name = "\(self.registry.detector(id: detectorID)?.displayName ?? detectorID) — \(Self.timestamp())"
                 self.groupFailures = [:]
                 self.scan = Scan(name: name, detectorID: detectorID, detected: groups)
@@ -59,10 +49,9 @@ final class AppModel: ObservableObject {
         guard !pending.isEmpty else { status = "No approved merges to apply."; return }
         isBusy = true
         status = "Applying \(pending.count) merge(s)…"
-        let source = self.source
         let items = pending.map { ($0.id, $0.mergePlan()) }
         Task {
-            let results = await Self.performApply(items: items, source: source)
+            let results = await Self.performApply(items: items)
             var updated = 0, failures = 0
             if var s = self.scan {
                 let now = Date()
@@ -103,9 +92,8 @@ final class AppModel: ObservableObject {
               let receipt = s.groups[i].undo else { return }
         isBusy = true
         status = "Undoing “\(receipt.label)”…"
-        let source = self.source
         Task {
-            let result = await Self.performUndo(receipt: receipt, source: source)
+            let result = await Self.performUndo(receipt: receipt)
             self.groupFailures[groupID] = Self.distinctMessages(result.failures)
             if var s = self.scan, let i = s.groups.firstIndex(where: { $0.id == groupID }) {
                 // Only clear applied state if the revert actually landed.
@@ -150,15 +138,15 @@ final class AppModel: ObservableObject {
 
     // MARK: - Off-main-actor workers
 
-    nonisolated static func performScan(source: LibrarySource, detectorID: String) async throws -> (Int, [SplitAlbumGroup]) {
-        let library: MusicLibrary = makeLibrary(source)
+    nonisolated static func performScan(detectorID: String) async throws -> (Int, [SplitAlbumGroup]) {
+        let library = AppleScriptLibrary()
         let detector = DetectorRegistry.standard().detector(id: detectorID) ?? CompilationDetector()
         let tracks = try library.fetchTracks()
         return (tracks.count, detector.detect(in: tracks))
     }
 
-    nonisolated static func performApply(items: [(UUID, MergePlan)], source: LibrarySource) async -> [(UUID, AlbumMerger.Result)] {
-        let library = makeLibrary(source)
+    nonisolated static func performApply(items: [(UUID, MergePlan)]) async -> [(UUID, AlbumMerger.Result)] {
+        let library = AppleScriptLibrary()
         let merger = AlbumMerger(library: library)
         // One snapshot, one batched write for every plan.
         let snapshot = (try? library.fetchTracks()) ?? []
@@ -166,16 +154,9 @@ final class AppModel: ObservableObject {
         return zip(items.map(\.0), results).map { ($0, $1) }
     }
 
-    nonisolated static func performUndo(receipt: MergeUndo, source: LibrarySource) async -> AlbumMerger.Result {
-        let merger = AlbumMerger(library: makeLibrary(source))
+    nonisolated static func performUndo(receipt: MergeUndo) async -> AlbumMerger.Result {
+        let merger = AlbumMerger(library: AppleScriptLibrary())
         return merger.undo(receipt)
-    }
-
-    nonisolated static func makeLibrary(_ source: LibrarySource) -> MusicLibrary {
-        switch source {
-        case .demo: return InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
-        case .live: return AppleScriptLibrary()
-        }
     }
 
     nonisolated static func timestamp() -> String {

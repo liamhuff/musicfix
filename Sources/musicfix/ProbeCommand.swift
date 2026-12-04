@@ -1,15 +1,13 @@
 import Foundation
 import MusicFixCore
 
-/// `musicfix probe [--demo]` — read-only sanity check. Connects to the library,
+/// `musicfix probe` — read-only sanity check. Connects to the library,
 /// reports counts and a small sample, and writes nothing. Use it to confirm the
 /// AppleScript read path works before any merges.
 func runProbe(_ argv: [String]) {
-    let demo = ArgScanner(argv).flag("--demo")
-    let source = demo ? "demo data" : "live Music.app"
-    print("Probing \(source) (read-only)…")
+    print("Probing live Music.app (read-only)…")
 
-    let library = makeLibrary(demo: demo)
+    let library = AppleScriptLibrary()
     let start = Date()
     let probed: [Track]
     do {
@@ -18,8 +16,7 @@ func runProbe(_ argv: [String]) {
         fail("""
         ❌ Could not read the library: \(error)
 
-        If this is the live library, make sure Music.app is running and that you
-        granted Automation permission when macOS prompted. No changes were made.
+        Make sure Music.app is running and that you granted Automation permission when macOS prompted. No changes were made.
         """)
     }
     let elapsed = String(format: "%.2fs", Date().timeIntervalSince(start))

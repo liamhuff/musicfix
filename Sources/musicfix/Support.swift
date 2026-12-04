@@ -56,11 +56,6 @@ func printTracks(_ tracks: [Track], title: String) {
     }
 }
 
-/// Open the live library, or the synthetic demo library when `--demo` is set.
-func makeLibrary(demo: Bool) -> MusicLibrary {
-    demo ? InMemoryMusicLibrary(tracks: DemoData.splitLibrary()) : AppleScriptLibrary()
-}
-
 /// Parse a `--compilation true|false` value; `nil` if the flag wasn't given.
 func parseCompilation(_ raw: String?) -> Bool? {
     switch raw?.lowercased() {

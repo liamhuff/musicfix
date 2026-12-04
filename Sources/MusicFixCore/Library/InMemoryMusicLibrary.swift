@@ -1,7 +1,6 @@
 import Foundation
 
-/// A fully in-memory `MusicLibrary` used by tests, the dev/`--demo` CLIs, and the
-/// GUI when no live library is available. It records every write so tests can
+/// A fully in-memory `MusicLibrary` used by tests. It records every write so tests can
 /// assert on the exact mutations the merger requested.
 public final class InMemoryMusicLibrary: MusicLibrary {
     /// A single recorded `updateTrack` call.

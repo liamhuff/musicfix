@@ -16,16 +16,16 @@ USAGE:
 
 COMMANDS:
   detect, scan   Scan for compilation splits (tracks that disagree on the flag).
-                   [--demo] [--save NAME]
+                   [--save NAME]
   merge          Regroup an album by setting its compilation flag.
-                   --demo  |  --album "X" [--artist "Y"]
+                   --album "X" [--artist "Y"]
                    [--compilation true|false] [--dry-run]
                    (defaults to compilation=true — the regroup)
   fix            Scan + fix every detected compilation split in one batched write.
-                   [--demo] [--apply]   (dry-run unless --apply)
+                   [--apply]   (dry-run unless --apply)
                    Saves a checkpoint on apply so the batch can be reverted.
   undo           Revert a previously-applied fix/scan. [--list] [NAME|ID]
-  probe          Read-only sanity check; report counts + a sample. [--demo]
+  probe          Read-only sanity check; report counts + a sample.
   write-test     Safe single-track compilation write+undo round-trip. [--id ID]
   list           List saved scan checkpoints.
   app            Launch the SwiftUI GUI.

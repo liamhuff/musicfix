@@ -1,7 +1,7 @@
 import Foundation
 import MusicFixCore
 
-/// `musicfix fix [--demo] [--apply]`
+/// `musicfix fix [--apply]`
 /// Scan the library for compilation splits, then fix every one in a single
 /// batched write. Safe by default: it only previews (dry-run) unless `--apply` is
 /// given, and on apply it saves a checkpoint with undo receipts so the whole batch
@@ -10,11 +10,10 @@ import MusicFixCore
 ///   --apply   Actually write the changes (otherwise: preview only).
 func runFix(_ argv: [String]) {
     let args = ArgScanner(argv)
-    let demo = args.flag("--demo")
     let apply = args.flag("--apply")
 
     let detector = CompilationDetector()
-    let library = makeLibrary(demo: demo)
+    let library = AppleScriptLibrary()
     let tracks: [Track]
     do { tracks = try library.fetchTracks() }
     catch { fail("error reading library: \(error)") }
@@ -63,10 +62,6 @@ func runFix(_ argv: [String]) {
 
     print("\nApplied \(targets.count) merge(s): \(updated) tracks updated, \(failures) failures.")
     reportFailures(failureItems)
-    if demo {
-        print("(demo library — changes not persisted)")
-        return
-    }
     do {
         try CheckpointStore().save(scan)
         print("Saved checkpoint “\(scan.name)”. Revert this batch with:  musicfix undo \(scan.name)")

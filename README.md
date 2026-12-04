@@ -14,10 +14,9 @@ with a human reviewing every change and full undo.
 > edits. The compilation flag is the lever that works, so MusicFix does that one
 > thing well rather than pretending the others help.
 
-**Requirements:** macOS 13+, Swift 5.9+ (recent Swift 6.x recommended), and — for
-live use — Music.app. The first live run triggers macOS's **Automation** permission
-prompt (Apple Events); approve it. Everything runs offline in demo mode without
-Music.app.
+**Requirements:** macOS 13+, Swift 5.9+ (recent Swift 6.x recommended), and
+Music.app. The first run triggers macOS's **Automation** permission prompt (Apple
+Events); approve it.
 
 > Not affiliated with, or endorsed by, Apple. "Apple Music" and "Music" are
 > trademarks of Apple Inc.
@@ -53,23 +52,15 @@ musicfix help
 `install.sh` backs up any existing `/usr/local/bin/musicfix` first. Prefer not to
 install system-wide? Just run in place with `swift run musicfix <command>`.
 
-## Quick start (no Music.app required — uses demo data)
+## Quick start
 
 ```bash
-swift test                     # all tests green
-musicfix detect --demo         # find the demo's compilation splits
-musicfix merge  --demo         # see a regroup + undo round-trip
-musicfix fix    --demo         # preview fixing every split
-musicfix app                   # launches the GUI in Demo mode
-```
-
-## Against your real library
-
-```bash
+swift test                     # all tests green (offline, no Music.app needed)
 musicfix probe                 # confirm the read path works (no writes)
 musicfix detect --save "scan"  # find compilation splits + save a reviewable checkpoint
 musicfix fix                   # preview every fix (dry-run)
 musicfix fix --apply           # apply them all (reversible via `musicfix undo`)
+musicfix app                   # or do it all in the GUI
 ```
 
 ### Two ways an album gets merged
@@ -86,7 +77,7 @@ musicfix fix --apply           # apply them all (reversible via `musicfix undo`)
    musicfix merge --album "Some Album" --compilation false    # or pull it out of Compilations
    ```
 
-In `MusicFixApp`, flip the source toggle to **Live Music.app**, **Scan**, choose
+In `MusicFixApp`, **Scan**, choose
 the compilation value per album, then **Apply**. Checkpoints live in
 `~/Library/Application Support/MusicFix/scans`.
 

@@ -112,7 +112,7 @@ final class UndoTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = CheckpointStore(directory: dir)
 
-        let lib = InMemoryMusicLibrary(tracks: DemoData.splitLibrary())
+        let lib = InMemoryMusicLibrary(tracks: Fixtures.splitLibrary())
         var scan = Scan(name: "Undo", detectorID: "compilation",
                         detected: CompilationDetector().detect(in: try lib.fetchTracks()))
         let result = AlbumMerger(library: lib).apply(scan.groups[0].mergePlan())

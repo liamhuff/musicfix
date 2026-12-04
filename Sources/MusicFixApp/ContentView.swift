@@ -25,12 +25,6 @@ private struct Toolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup {
-            Picker("Source", selection: $model.source) {
-                ForEach(LibrarySource.allCases) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .help("Demo runs offline; Live edits your real Music.app library.")
-
             Button {
                 model.scanLibrary()
             } label: {
